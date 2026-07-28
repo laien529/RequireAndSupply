@@ -11,7 +11,7 @@
 
 ## Mandatory transfer before Phase 8
 
-Phase 1–7 are intentionally present as uncommitted worktree state. A new task/worktree must not start from the repository's default branch, which still only contains Phase 0 commits. Before any Phase 8 work, follow [`handoff-transfer.md`](./handoff-transfer.md) with this completed Phase 7 worktree as the explicit source; first verify that `phase-7.md`, this handoff, `apps/api/src/disputes/`, `docs/openapi/phase-7.yaml`, and migration `202607280011_phase7_disputes_operations` were transferred. Only then install dependencies and run the gate.
+Phase 1–7 are checkpointed in commit `f28eb0f` on branch `codex/phase7-handoff`. A new task/worktree must create its own Phase 8 branch from this exact commit, never from the repository's Phase 0 default branch. First verify that `phase-7.md`, this handoff, `apps/api/src/disputes/`, `docs/openapi/phase-7.yaml`, and migration `202607280011_phase7_disputes_operations` are present; only then install dependencies and run the gate. [`handoff-transfer.md`](./handoff-transfer.md) remains the required fallback for a future Phase whose accepted state has not yet been committed.
 
 ## Invariants for Phase 8+
 

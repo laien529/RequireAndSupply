@@ -19,7 +19,7 @@ Phase 7 — complete.
 
 ## Next verified work
 
-1. Start Phase 8 using `docs/implementation/phase-7-handoff.md` in a separate task/window, after following `docs/implementation/handoff-transfer.md` from the explicit Phase 7 source worktree.
+1. Start Phase 8 from commit `f28eb0f` (`codex/phase7-handoff`) using `docs/implementation/phase-7-handoff.md`; create a dedicated Phase 8 branch rather than using the Phase 0 default branch.
 
 ## Non-negotiable commercial rule
 
