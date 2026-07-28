@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsc -p tsconfig.build.json && concurrently -k \"tsc -p tsconfig.build.json --watch\" \"node --watch dist/main.js\"",
+    "dev": "pnpm --filter @creator-collab/shared build && tsc -p tsconfig.build.json && concurrently -k \"tsc -p tsconfig.build.json --watch\" \"node --watch dist/main.js\"",
     "start": "node dist/main.js",
     "lint": "eslint src --max-warnings=0",
     "typecheck": "tsc -p tsconfig.json --noEmit",

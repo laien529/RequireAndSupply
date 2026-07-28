@@ -22,9 +22,13 @@ An MCN relation referenced by a commercial preview must be active and inside its
 - API production artifact and development command both served `GET /health/live` with the caller-supplied trace ID.
 - With PostgreSQL and Redis unavailable, `GET /health/ready` returned `503` and `DEPENDENCY_NOT_READY` as designed.
 
-## Outstanding environmental verification
+## Local dependency verification
 
-Docker Desktop/the Docker daemon was unavailable during implementation, so `docker compose up -d` could not start PostgreSQL, Redis, or MinIO. After it is running, verify `/health/ready` returns 200 before relying on the local environment.
+PostgreSQL, Redis, and MinIO were started through Docker Compose. API readiness was verified as `200 OK` against the local PostgreSQL and Redis services.
+
+## Follow-up correction
+
+The initial API/Worker launcher did not load the root `.env` file. Runtime configuration now finds `.env` from the pnpm initial directory, the current app directory, or the workspace root relative to the shared package before validation. This makes `pnpm dev` consume the documented `cp .env.example .env` setup.
 
 ## Next-task boundary
 

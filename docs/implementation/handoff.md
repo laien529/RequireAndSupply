@@ -28,4 +28,4 @@ Build the runnable engineering baseline only. Do not introduce domain models, ge
 
 - Dependencies are locked in `pnpm-lock.yaml` and static quality checks passed.
 - API liveness/trace behavior and dependency-unavailable readiness behavior were verified.
-- `docker compose up -d` is pending only because the local Docker daemon was not running; see `phase-0.md` before retrying.
+- Docker Compose dependencies and the API ready-200 path were verified after the root `.env` loader correction.

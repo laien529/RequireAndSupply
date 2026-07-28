@@ -1,3 +1,6 @@
+import { config as loadDotenv } from 'dotenv';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const runtimeConfigSchema = z.object({
@@ -17,5 +20,14 @@ const runtimeConfigSchema = z.object({
 export type RuntimeConfig = z.infer<typeof runtimeConfigSchema>;
 
 export function loadRuntimeConfig(environment: NodeJS.ProcessEnv = process.env): RuntimeConfig {
+  const candidateRoots = [environment.INIT_CWD, process.cwd(), resolve(__dirname, '../../..')].filter(
+    (root): root is string => Boolean(root),
+  );
+  const envPath = candidateRoots.map((root) => resolve(root, '.env')).find(existsSync);
+
+  if (envPath) {
+    loadDotenv({ path: envPath, override: false });
+  }
+
   return runtimeConfigSchema.parse(environment);
 }
