@@ -5,14 +5,21 @@
 - Project materials and V1 business constraints have been reviewed.
 - Phase 0 engineering baseline is implemented: pnpm workspace, web, API, worker, shared contracts, Prisma toolchain, CI, local dependency compose file, and handoff documents.
 - API liveness, trace propagation, root `.env` loading, and readiness against the local PostgreSQL/Redis services were runtime-verified.
+- Phase 1 is implemented: organization-scoped JWT authentication, users/organizations/memberships/RBAC, explicit campaign/collaboration participant roles, and MCN creator-management relation lifecycle/default fee quote inputs.
+- Phase 2 is implemented: QUICK Campaign/Task creation with structured requirements, explicit escrow funding orders, signed simulated callbacks, append-only payment/escrow records, and the funded-only `openRecruitment` action.
+- Phase 3 is implemented: marketplace applications/invitations/selection, immutable commercial previews, MCN quote evaluation and revalidation, requirement snapshots, and atomic multi-beneficiary collaboration acceptance.
+- Phase 4 is implemented: S3-compatible upload authorization/integrity checks, immutable submission versions, structured review rounds/issues/events, and publication approval guard.
+- Phase 5 is implemented: classified-new-requirement-only Change Proposals, creator decisions/expiry, escrow-gated atomic commercial changes, appended commercial versions/price items/allocations, and role-filtered commercial history.
+- Phase 6 is implemented: immutable publication evidence, objective platform checks, merchant and guarded 72-hour automatic acceptance, frozen multi-beneficiary settlements, independent payout attempts/retries, partial recovery, and MCN income reads.
+- Phase 7 is implemented: formal disputes/evidence, immutable arbitration decisions and merchant-refund adjustments, unfinished-line blocking/release, dispute guards for acceptance/payout workers, and platform operational case/transaction/audit reads.
 
 ## Current phase
 
-Phase 0 — complete.
+Phase 7 — complete.
 
 ## Next verified work
 
-1. Start the separate Phase 1 task using `docs/implementation/handoff.md`.
+1. Start Phase 8 using `docs/implementation/phase-7-handoff.md` in a separate task/window, after following `docs/implementation/handoff-transfer.md` from the explicit Phase 7 source worktree.
 
 ## Non-negotiable commercial rule
 
@@ -25,8 +32,16 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - `pnpm test`
 - `pnpm build`
 - `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/creator_collab pnpm prisma:validate`
+- `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/creator_collab pnpm db:deploy` (Phase 1 through Phase 4 migrations applied)
+- `docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d creator_collab < prisma/seed.sql`
+- API runtime: authenticated MCN context resolution and authorized DRAFT relation creation.
+- API runtime: funding-order creation, correctly signed successful simulated callback, escrow credit, then funded-only recruitment opening.
+- API runtime: creator application, brand selection, MCN commission preview, and creator acceptance with immutable requirement/price/allocation snapshots.
+- API runtime: MinIO signed upload, immutable submission, structured critical issue, resolution verification, and guarded publication approval.
+- Phase 7 migration `202607280011_phase7_disputes_operations` deployed locally; schema validation passed.
+- Phase 7 full workspace lint, typecheck, tests (28 total), build, and diff check passed.
 
 ## Known limitations and risks
 
-- There is no domain schema or business implementation yet; this is intentional until Phase 1 onward.
-- Local Docker dependencies are running. `GET /health/ready` returned 200 against PostgreSQL and Redis.
+- JWT issuance/identity-provider integration is intentionally deferred; Phase 1 verifies HS256 tokens for already-provisioned active users.
+- Recipient clawbacks after a completed payout, partial reallocation to another beneficiary, and multi-stage arbitration remain intentionally deferred; see `docs/implementation/phase-7-handoff.md`.

@@ -15,6 +15,7 @@ const runtimeConfigSchema = z.object({
   OBJECT_STORAGE_ACCESS_KEY: z.string().min(1),
   OBJECT_STORAGE_SECRET_KEY: z.string().min(1),
   JWT_SECRET: z.string().min(1),
+  SIMULATED_PAYMENT_WEBHOOK_SECRET: z.string().min(1).default('local-simulated-payment-secret'),
 });
 
 export type RuntimeConfig = z.infer<typeof runtimeConfigSchema>;

@@ -1,0 +1,172 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 1
+  version: 0.1.0
+servers:
+  - url: /api/v1
+paths:
+  /organizations:
+    post:
+      summary: Create an organization and its creator ORG_ADMIN membership
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              { schema: { $ref: '#/components/schemas/CreateOrganizationRequest' } },
+          }
+      responses:
+        { '201': { description: Created }, '400': { $ref: '#/components/responses/ApiError' } }
+  /organizations/current:
+    get:
+      summary: Resolve active organization context from X-Organization-Id
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Organization context } }
+  /organizations/{organizationId}/memberships:
+    post:
+      summary: Explicitly add a member with named RBAC roles
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses:
+        { '201': { description: Created }, '403': { $ref: '#/components/responses/ApiError' } }
+  /memberships/{membershipId}/deactivate:
+    post:
+      summary: Deactivate a membership with expectedVersion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses:
+        { '200': { description: Deactivated }, '409': { $ref: '#/components/responses/ApiError' } }
+  /mcn/creator-relations:
+    get:
+      summary: List creator management relations for the active MCN
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Relation list } }
+    post:
+      summary: Create a DRAFT creator management relation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/CreateRelationRequest' } } }
+      responses:
+        {
+          '201': { description: Draft created },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /mcn/creator-relations/{relationId}/activate:
+    post:
+      summary: Explicit DRAFT to ACTIVE action; overlap is database-protected
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses:
+        { '200': { description: Activated }, '409': { $ref: '#/components/responses/ApiError' } }
+  /mcn/creator-relations/{relationId}/suspend:
+    post:
+      summary: Explicit ACTIVE to SUSPENDED action
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses: { '200': { description: Suspended } }
+  /mcn/creator-relations/{relationId}/terminate:
+    post:
+      summary: Explicit terminal action that preserves historical commercial snapshots
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses: { '200': { description: Terminated } }
+  /mcn/creator-relations/{relationId}/revise-default-fee-rule:
+    post:
+      summary: Revise the quote-input-only rule while the relation is DRAFT
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses:
+        { '200': { description: Rule revised }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/participants:
+    post:
+      summary: Add an explicit campaign participant role with expectedVersion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses: { '201': { description: Participant created } }
+  /collaborations/{collaborationId}/participants:
+    post:
+      summary: Add an explicit collaboration participant role with expectedVersion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      responses: { '201': { description: Participant created } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId:
+      {
+        name: X-Organization-Id,
+        in: header,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, minLength: 8, maxLength: 128 },
+      }
+  schemas:
+    CreateOrganizationRequest:
+      type: object
+      required: [name, type]
+      properties:
+        { name: { type: string }, type: { type: string, enum: [BRAND, CREATOR, MCN, PLATFORM] } }
+    CreateRelationRequest:
+      type: object
+      required: [creatorOrganizationId, relationshipType, defaultFeeMode, currency, effectiveFrom]
+      properties:
+        creatorOrganizationId: { type: string, format: uuid }
+        relationshipType:
+          { type: string, enum: [EXCLUSIVE_SIGNED, NON_EXCLUSIVE, PROJECT_BASED, MANAGED_ACCOUNT] }
+        defaultFeeMode: { type: string, enum: [NONE, PERCENTAGE, FIXED_PER_COLLABORATION] }
+        commissionRateBasisPoints: { type: integer, minimum: 0, maximum: 10000 }
+        fixedFeeAmountMinor: { type: string, pattern: '^(0|[1-9][0-9]*)$' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        effectiveFrom: { type: string, format: date-time }
+        effectiveTo: { type: string, format: date-time }
+  responses:
+    ApiError: { description: Stable API error response }

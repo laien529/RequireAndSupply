@@ -1,0 +1,109 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 5
+  version: 0.5.0
+  description: Explicit commercial-change negotiation for Phase 4 classified new requirements. Frozen requirement snapshots, submissions, and review records are never modified.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/change-proposals:
+    post:
+      summary: Create a commercial change proposal from one CLASSIFIED_AS_NEW_REQUIREMENT review issue
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateChangeProposal' } } } }
+      responses: { '201': { description: Proposed change, content: { application/json: { schema: { $ref: '#/components/schemas/ChangeProposal' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /change-proposals/{proposalId}/accept:
+    post:
+      summary: Creator accepts a proposal; it becomes effective only when additional escrow is available
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ProposalId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } } }
+      responses: { '201': { description: Effective or accepted-pending-funding proposal, content: { application/json: { schema: { $ref: '#/components/schemas/ChangeProposal' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /change-proposals/{proposalId}/reject:
+    post:
+      summary: Creator explicitly rejects a still-valid proposal
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ProposalId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } } }
+      responses: { '201': { description: Rejected proposal, content: { application/json: { schema: { $ref: '#/components/schemas/ChangeProposal' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /change-proposals/{proposalId}/activate:
+    post:
+      summary: Brand atomically applies a creator-accepted change after the exact additional escrow has arrived
+      description: Creates a new immutable CommercialVersion, PriceItems, and FundAllocations in the same serializable transaction.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ProposalId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } } }
+      responses: { '201': { description: Effective proposal, content: { application/json: { schema: { $ref: '#/components/schemas/ChangeProposal' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-history:
+    get:
+      summary: Read role-filtered commercial versions, append-only price items, and commercial change history
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/CollaborationId' }]
+      responses: { '200': { description: Commercial history, content: { application/json: { schema: { $ref: '#/components/schemas/CommercialHistory' } } } }, '403': { $ref: '#/components/responses/ApiError' } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+    ProposalId: { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Money: { type: object, required: [amountMinor, currency], properties: { amountMinor: { type: string, pattern: '^[0-9]+$' }, currency: { type: string, pattern: '^[A-Z]{3}$' } } }
+    CreateChangeProposal:
+      type: object
+      required: [expectedVersion, sourceReviewIssueId, title, detail, additionalCreatorFeeAmountMinor, deadlineExtensionHours, expiresAt]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        sourceReviewIssueId: { type: string, format: uuid }
+        title: { type: string, maxLength: 160 }
+        detail: { type: string, maxLength: 4000 }
+        additionalCreatorFeeAmountMinor: { type: string, pattern: '^[0-9]+$' }
+        additionalMcnServiceFeeAmountMinor: { type: string, pattern: '^[0-9]+$' }
+        deadlineExtensionHours: { type: integer, minimum: 0, maximum: 8760 }
+        expiresAt: { type: string, format: date-time, description: UTC ISO 8601 ending in Z }
+    Decision:
+      type: object
+      required: [expectedVersion, expectedCollaborationVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        expectedCollaborationVersion: { type: integer, minimum: 1 }
+    ChangeProposal:
+      type: object
+      required: [id, collaborationId, sourceReviewIssueId, requestedRequirements, additionalCreatorFee, additionalFundingRequired, expiresAt, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        collaborationId: { type: string, format: uuid }
+        sourceReviewIssueId: { type: string, format: uuid }
+        requestedRequirements: { type: object, required: [title, detail], properties: { title: { type: string }, detail: { type: string } } }
+        additionalCreatorFee: { $ref: '#/components/schemas/Money' }
+        additionalMcnServiceFee: { anyOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        additionalFundingRequired: { $ref: '#/components/schemas/Money' }
+        deadlineExtensionHours: { type: integer }
+        expiresAt: { type: string, format: date-time }
+        status: { type: string, enum: [PROPOSED, ACCEPTED_PENDING_FUNDING, EFFECTIVE, REJECTED, EXPIRED, CANCELLED] }
+        version: { type: integer }
+        effectiveCommercialVersionId: { anyOf: [{ type: string, format: uuid }, { type: 'null' }] }
+        decidedAt: { anyOf: [{ type: string, format: date-time }, { type: 'null' }] }
+    PriceItem:
+      type: object
+      required: [id, type, payerOrganizationId, beneficiaryOrganizationId, amountMinor, currency, calculationMode, visibilityScope]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [BASE, EXTRA, PLATFORM_FEE, MCN_SERVICE_FEE, MCN_COMMISSION, REVERSAL] }
+        payerOrganizationId: { type: string, format: uuid }
+        beneficiaryOrganizationId: { type: string, format: uuid }
+        amountMinor: { type: string }
+        currency: { type: string }
+        calculationMode: { type: string }
+        visibilityScope: { type: string }
+        sourcePriceItemId: { anyOf: [{ type: string, format: uuid }, { type: 'null' }] }
+    CommercialHistory:
+      type: object
+      required: [collaborationId, currentCommercialVersionId, versions, changeProposals]
+      properties:
+        collaborationId: { type: string, format: uuid }
+        currentCommercialVersionId: { type: string, format: uuid }
+        versions: { type: array, items: { type: object, required: [id, version, hash, priceItems], properties: { id: { type: string, format: uuid }, version: { type: integer }, hash: { type: string }, createdAt: { type: string, format: date-time }, priceItems: { type: array, items: { $ref: '#/components/schemas/PriceItem' } } } } }
+        changeProposals: { type: array, items: { $ref: '#/components/schemas/ChangeProposal' } }
+  responses:
+    ApiError: { description: Stable application error, content: { application/json: { schema: { type: object, required: [status, code, title, traceId], properties: { status: { type: integer }, code: { type: string }, title: { type: string }, detail: { type: string }, traceId: { type: string } } } } } }

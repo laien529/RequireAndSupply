@@ -7,4 +7,1000 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Domain models begin in Phase 1. Do not add a generic workflow/status table here.
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum OrganizationType {
+  BRAND
+  CREATOR
+  MCN
+  PLATFORM
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum CreatorManagementRelationStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum CreatorManagementRelationshipType {
+  EXCLUSIVE_SIGNED
+  NON_EXCLUSIVE
+  PROJECT_BASED
+  MANAGED_ACCOUNT
+}
+
+enum McnDefaultFeeMode {
+  NONE
+  PERCENTAGE
+  FIXED_PER_COLLABORATION
+}
+
+enum CampaignParticipantRole {
+  BRAND_OWNER
+  PR_OPERATOR
+  MCN_OPERATOR
+  MCN_SUPPLIER
+  CREATOR_PERFORMER
+}
+
+enum CollaborationParticipantRole {
+  BRAND_OWNER
+  PR_OPERATOR
+  MCN_OPERATOR
+  MCN_SUPPLIER
+  CREATOR_PERFORMER
+}
+
+enum CampaignMode {
+  QUICK
+  STANDARD
+  ADVANCED
+}
+
+enum CampaignStatus {
+  DRAFT
+  RECRUITING
+  PAUSED
+  CLOSED
+}
+
+enum TaskStatus {
+  DRAFT
+  RECRUITING
+  FULL
+  CLOSED
+}
+
+enum RequirementType {
+  TEXT
+  URL
+  ASSET
+  CHECKLIST
+}
+
+enum FundingOrderStatus {
+  PENDING_PAYMENT
+  ESCROWED
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentAttemptStatus {
+  SUCCEEDED
+  FAILED
+}
+
+enum EscrowLedgerEntryType {
+  FUNDING_CREDIT
+  REFUND_DEBIT
+  RELEASE_DEBIT
+}
+
+enum ApplicationStatus {
+  APPLIED
+  WITHDRAWN
+  SELECTED
+  REJECTED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum CollaborationStatus {
+  SELECTED
+  IN_PROGRESS
+  CONTENT_SUBMITTED
+  REVISION_REQUIRED
+  APPROVED_TO_PUBLISH
+  PUBLISHED
+  VERIFYING
+  AWAITING_ACCEPTANCE
+  SETTLING
+  SETTLED
+  PARTIALLY_SETTLED
+  DISPUTED
+}
+
+enum PublicationStatus {
+  SUBMITTED
+  VERIFYING
+  VERIFIED
+  FAILED
+}
+
+enum PublicationCheckResult {
+  PASSED
+  FAILED
+}
+
+enum SettlementStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIALLY_SETTLED
+  FAILED
+  BLOCKED
+}
+
+enum SettlementLineStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED_RELEASED
+  RESOLVED_REFUNDED
+  WITHDRAWN
+}
+
+enum DisputeDecisionType {
+  RELEASE_SETTLEMENT
+  MERCHANT_REFUND
+}
+
+enum DisputeEvidenceType {
+  STATEMENT
+  DOCUMENT
+  PLATFORM_RECORD
+  PAYMENT_RECORD
+  OTHER
+}
+
+enum FinancialAdjustmentType {
+  MERCHANT_REFUND
+}
+
+enum SettlementLineType {
+  CREATOR
+  MCN
+  PLATFORM
+}
+
+enum SettlementAttemptStatus {
+  SUCCEEDED
+  FAILED
+}
+
+enum SubmissionKind {
+  CONTENT
+  ISSUE_RESOLUTION
+}
+
+enum ReviewRoundStatus {
+  OPEN
+  COMPLETED
+}
+
+enum ReviewIssueSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum ReviewIssueStatus {
+  OPEN
+  RESOLUTION_SUBMITTED
+  VERIFIED
+  CLASSIFIED_AS_NEW_REQUIREMENT
+}
+
+enum ReviewIssueEventType {
+  OPENED
+  RESOLUTION_SUBMITTED
+  VERIFIED
+  RESOLUTION_REJECTED
+  CLASSIFIED_AS_NEW_REQUIREMENT
+}
+
+enum CommercialCalculationMode {
+  FIXED
+  PERCENTAGE
+  DERIVED
+}
+
+enum PriceItemType {
+  BASE
+  EXTRA
+  PLATFORM_FEE
+  MCN_SERVICE_FEE
+  MCN_COMMISSION
+  REVERSAL
+}
+
+enum PriceVisibilityScope {
+  ALL_PARTIES
+  MERCHANT_AND_MCN
+  MCN_AND_CREATOR
+  MERCHANT_ONLY
+  PLATFORM_ONLY
+}
+
+enum EarnedCondition {
+  COLLABORATION_ACCEPTED
+  CONTENT_APPROVED
+  PUBLICATION_VERIFIED
+  RESULT_ACCEPTED
+}
+
+enum RefundPolicy {
+  NON_REFUNDABLE_AFTER_EARNED
+  PRO_RATA_UNEARNED
+  FULLY_REFUNDABLE_UNTIL_EARNED
+  ARBITRATION_DECIDES
+}
+
+enum FundAllocationType {
+  CREATOR_EARNING
+  EXTRA
+  MCN_SERVICE_FEE
+  MCN_COMMISSION
+  PLATFORM_FEE
+}
+
+enum ChangeProposalStatus {
+  PROPOSED
+  ACCEPTED_PENDING_FUNDING
+  EFFECTIVE
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+model User {
+  id                 String                      @id @default(uuid()) @db.Uuid
+  email              String                      @unique @db.Citext
+  displayName        String                      @map("display_name")
+  status             UserStatus                  @default(ACTIVE)
+  version            Int                         @default(1)
+  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships        Membership[]
+  createdRelations   CreatorManagementRelation[] @relation("RelationCreatedBy")
+  domainEvents       DomainEvent[]               @relation("DomainEventActor")
+  operationLogs      OperationLog[]              @relation("OperationLogActor")
+  idempotencyRecords IdempotencyRecord[]         @relation("IdempotencyActor")
+  fundingOrders      FundingOrder[]              @relation("FundingOrderCreatedBy")
+
+  @@map("users")
+}
+
+model Organization {
+  id                        String                      @id @default(uuid()) @db.Uuid
+  name                      String
+  type                      OrganizationType
+  status                    OrganizationStatus          @default(ACTIVE)
+  version                   Int                         @default(1)
+  createdAt                 DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships               Membership[]
+  mcnRelations              CreatorManagementRelation[] @relation("RelationMcnOrganization")
+  creatorRelations          CreatorManagementRelation[] @relation("RelationCreatorOrganization")
+  campaignParticipants      CampaignParticipant[]
+  collaborationParticipants CollaborationParticipant[]
+  ownedCampaigns            Campaign[]                  @relation("CampaignOwner")
+  operationLogs             OperationLog[]              @relation("OperationLogOrganization")
+  fundingOrders             FundingOrder[]              @relation("FundingOrderPayer")
+
+  @@index([type, status])
+  @@map("organizations")
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  status         MembershipStatus @default(ACTIVE)
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  roles          MembershipRole[]
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, status])
+  @@map("memberships")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  permissions RolePermission[]
+  memberships MembershipRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model MembershipRole {
+  membershipId String     @map("membership_id") @db.Uuid
+  roleId       String     @map("role_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([membershipId, roleId])
+  @@map("membership_roles")
+}
+
+// These aggregates intentionally contain only identity/version columns in Phase 1.
+// Phase 2 and Phase 3 add their business fields and actions; participant foreign keys
+// are created now so a project role can never be represented by a loose polymorphic ID.
+model Campaign {
+  id                  String                @id @default(uuid()) @db.Uuid
+  ownerOrganizationId String                @map("owner_organization_id") @db.Uuid
+  version             Int                   @default(1)
+  mode                CampaignMode          @default(QUICK)
+  status              CampaignStatus        @default(DRAFT)
+  title               String                @default("")
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  ownerOrganization   Organization          @relation("CampaignOwner", fields: [ownerOrganizationId], references: [id], onDelete: Restrict)
+  participants        CampaignParticipant[]
+  collaborations      Collaboration[]
+  tasks               Task[]
+
+  @@index([ownerOrganizationId])
+  @@map("campaigns")
+}
+
+model Task {
+  id                    String              @id @default(uuid()) @db.Uuid
+  campaignId            String              @map("campaign_id") @db.Uuid
+  title                 String
+  creatorFeeAmountMinor BigInt              @map("creator_fee_amount_minor")
+  currency              String              @db.Char(3)
+  capacity              Int                 @default(1)
+  status                TaskStatus          @default(DRAFT)
+  version               Int                 @default(1)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  campaign              Campaign            @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  requirements          TaskRequirement[]
+  fundingOrders         FundingOrder[]
+  escrowBalance         EscrowBalance?
+  escrowEntries         EscrowLedgerEntry[]
+
+  @@index([campaignId, status])
+  @@map("tasks")
+}
+
+model TaskRequirement {
+  id        String          @id @default(uuid()) @db.Uuid
+  taskId    String          @map("task_id") @db.Uuid
+  type      RequirementType
+  title     String
+  detail    String
+  required  Boolean         @default(true)
+  sortOrder Int             @map("sort_order")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  task      Task            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@unique([taskId, sortOrder])
+  @@map("task_requirements")
+}
+
+model FundingOrder {
+  id                     String             @id @default(uuid()) @db.Uuid
+  taskId                 String             @map("task_id") @db.Uuid
+  payerOrganizationId    String             @map("payer_organization_id") @db.Uuid
+  createdByUserId        String             @map("created_by_user_id") @db.Uuid
+  amountMinor            BigInt             @map("amount_minor")
+  currency               String             @db.Char(3)
+  provider               String
+  providerOrderReference String             @unique @map("provider_order_reference")
+  status                 FundingOrderStatus @default(PENDING_PAYMENT)
+  version                Int                @default(1)
+  expiresAt              DateTime           @map("expires_at") @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  task                   Task               @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  payerOrganization      Organization       @relation("FundingOrderPayer", fields: [payerOrganizationId], references: [id], onDelete: Restrict)
+  createdByUser          User               @relation("FundingOrderCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  paymentAttempts        PaymentAttempt[]
+
+  @@index([taskId, status])
+  @@map("funding_orders")
+}
+
+model PaymentAttempt {
+  id              String               @id @default(uuid()) @db.Uuid
+  fundingOrderId  String               @map("funding_order_id") @db.Uuid
+  providerEventId String               @unique @map("provider_event_id")
+  provider        String
+  status          PaymentAttemptStatus
+  payload         Json
+  occurredAt      DateTime             @map("occurred_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  fundingOrder    FundingOrder         @relation(fields: [fundingOrderId], references: [id], onDelete: Restrict)
+
+  @@index([fundingOrderId, createdAt])
+  @@map("payment_attempts")
+}
+
+model EscrowBalance {
+  taskId              String   @id @map("task_id") @db.Uuid
+  fundedAmountMinor   BigInt   @default(0) @map("funded_amount_minor")
+  releasedAmountMinor BigInt   @default(0) @map("released_amount_minor")
+  refundedAmountMinor BigInt   @default(0) @map("refunded_amount_minor")
+  currency            String   @db.Char(3)
+  version             Int      @default(1)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  task                Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@map("escrow_balances")
+}
+
+model EscrowLedgerEntry {
+  id                    String                @id @default(uuid()) @db.Uuid
+  taskId                String                @map("task_id") @db.Uuid
+  fundingOrderId        String?               @unique @map("funding_order_id") @db.Uuid
+  financialAdjustmentId String?               @unique @map("financial_adjustment_id") @db.Uuid
+  type                  EscrowLedgerEntryType
+  amountMinor           BigInt                @map("amount_minor")
+  currency              String                @db.Char(3)
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  task                  Task                  @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+  @@map("escrow_ledger_entries")
+}
+
+model Collaboration {
+  id                    String                     @id @default(uuid()) @db.Uuid
+  campaignId            String?                    @map("campaign_id") @db.Uuid
+  taskId                String?                    @map("task_id") @db.Uuid
+  creatorOrganizationId String?                    @map("creator_organization_id") @db.Uuid
+  mcnRelationId         String?                    @map("mcn_relation_id") @db.Uuid
+  status                CollaborationStatus        @default(SELECTED)
+  selectionExpiresAt    DateTime?                  @map("selection_expires_at") @db.Timestamptz(6)
+  version               Int                        @default(1)
+  createdAt             DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  campaign              Campaign?                  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  participants          CollaborationParticipant[]
+
+  @@index([campaignId])
+  @@map("collaborations")
+}
+
+model Submission {
+  id                    String         @id @default(uuid()) @db.Uuid
+  collaborationId       String         @map("collaboration_id") @db.Uuid
+  requirementSnapshotId String         @map("requirement_snapshot_id") @db.Uuid
+  version               Int
+  kind                  SubmissionKind @default(CONTENT)
+  contentSummary        Json           @map("content_summary")
+  createdByUserId       String         @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([collaborationId, version])
+  @@map("submissions")
+}
+
+model SubmissionAsset {
+  id           String   @id @default(uuid()) @db.Uuid
+  submissionId String   @map("submission_id") @db.Uuid
+  objectKey    String   @map("object_key")
+  contentType  String   @map("content_type")
+  sizeBytes    BigInt   @map("size_bytes")
+  sha256       String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([submissionId, objectKey])
+  @@map("submission_assets")
+}
+
+model UploadAuthorization {
+  id                    String   @id @default(uuid()) @db.Uuid
+  collaborationId       String   @map("collaboration_id") @db.Uuid
+  creatorOrganizationId String   @map("creator_organization_id") @db.Uuid
+  objectKey             String   @unique @map("object_key")
+  contentType           String   @map("content_type")
+  expectedSha256        String?  @map("expected_sha256")
+  maxSizeBytes          BigInt   @map("max_size_bytes")
+  expiresAt             DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, expiresAt])
+  @@map("upload_authorizations")
+}
+
+model ReviewRound {
+  id              String            @id @default(uuid()) @db.Uuid
+  collaborationId String            @map("collaboration_id") @db.Uuid
+  submissionId    String            @map("submission_id") @db.Uuid
+  status          ReviewRoundStatus @default(OPEN)
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, createdAt])
+  @@map("review_rounds")
+}
+
+model ReviewIssue {
+  id                    String              @id @default(uuid()) @db.Uuid
+  reviewRoundId         String              @map("review_round_id") @db.Uuid
+  collaborationId       String              @map("collaboration_id") @db.Uuid
+  requirementSnapshotId String?             @map("requirement_snapshot_id") @db.Uuid
+  requirementId         String?             @map("requirement_id") @db.Uuid
+  severity              ReviewIssueSeverity
+  status                ReviewIssueStatus   @default(OPEN)
+  title                 String
+  detail                String
+  version               Int                 @default(1)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, status, severity])
+  @@map("review_issues")
+}
+
+model ReviewIssueEvent {
+  id             String               @id @default(uuid()) @db.Uuid
+  reviewIssueId  String               @map("review_issue_id") @db.Uuid
+  submissionId   String?              @map("submission_id") @db.Uuid
+  type           ReviewIssueEventType
+  note           String?
+  actorUserId    String               @map("actor_user_id") @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([reviewIssueId, createdAt])
+  @@map("review_issue_events")
+}
+
+model Application {
+  id                    String            @id @default(uuid()) @db.Uuid
+  taskId                String            @map("task_id") @db.Uuid
+  creatorOrganizationId String            @map("creator_organization_id") @db.Uuid
+  status                ApplicationStatus @default(APPLIED)
+  version               Int               @default(1)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([taskId, creatorOrganizationId])
+  @@map("applications")
+}
+
+model Invitation {
+  id                    String           @id @default(uuid()) @db.Uuid
+  taskId                String           @map("task_id") @db.Uuid
+  creatorOrganizationId String           @map("creator_organization_id") @db.Uuid
+  status                InvitationStatus @default(PENDING)
+  expiresAt             DateTime         @map("expires_at") @db.Timestamptz(6)
+  version               Int              @default(1)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([taskId, creatorOrganizationId])
+  @@map("invitations")
+}
+
+model RequirementSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  collaborationId String   @map("collaboration_id") @db.Uuid
+  hash            String
+  snapshot        Json
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([collaborationId, hash])
+  @@map("requirement_snapshots")
+}
+
+model CommercialAgreement {
+  id              String   @id @default(uuid()) @db.Uuid
+  collaborationId String   @unique @map("collaboration_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("commercial_agreements")
+}
+
+model CommercialVersion {
+  id                    String   @id @default(uuid()) @db.Uuid
+  commercialAgreementId String   @map("commercial_agreement_id") @db.Uuid
+  version               Int
+  hash                  String   @unique
+  snapshot              Json
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([commercialAgreementId, version])
+  @@map("commercial_versions")
+}
+
+model ChangeProposal {
+  id                                 String               @id @default(uuid()) @db.Uuid
+  collaborationId                    String               @map("collaboration_id") @db.Uuid
+  sourceReviewIssueId                String               @unique @map("source_review_issue_id") @db.Uuid
+  createdByUserId                    String               @map("created_by_user_id") @db.Uuid
+  requestedRequirements              Json                 @map("requested_requirements")
+  additionalCreatorFeeAmountMinor    BigInt               @default(0) @map("additional_creator_fee_amount_minor")
+  additionalMcnServiceFeeAmountMinor BigInt               @default(0) @map("additional_mcn_service_fee_amount_minor")
+  currency                           String               @db.Char(3)
+  deadlineExtensionHours             Int                  @default(0) @map("deadline_extension_hours")
+  expiresAt                          DateTime             @map("expires_at") @db.Timestamptz(6)
+  status                             ChangeProposalStatus @default(PROPOSED)
+  version                            Int                  @default(1)
+  effectiveCommercialVersionId       String?              @unique @map("effective_commercial_version_id") @db.Uuid
+  decidedAt                          DateTime?            @map("decided_at") @db.Timestamptz(6)
+  createdAt                          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, status, createdAt])
+  @@map("change_proposals")
+}
+
+model PriceItem {
+  id                         String                    @id @default(uuid()) @db.Uuid
+  commercialVersionId        String                    @map("commercial_version_id") @db.Uuid
+  type                       PriceItemType
+  payerOrganizationId        String                    @map("payer_organization_id") @db.Uuid
+  beneficiaryOrganizationId  String                    @map("beneficiary_organization_id") @db.Uuid
+  amountMinor                BigInt                    @map("amount_minor")
+  currency                   String                    @db.Char(3)
+  calculationMode            CommercialCalculationMode @map("calculation_mode")
+  calculationBaseAmountMinor BigInt?                   @map("calculation_base_amount_minor")
+  rateBasisPoints            Int?                      @map("rate_basis_points")
+  visibilityScope            PriceVisibilityScope      @map("visibility_scope")
+  refundable                 Boolean
+  earnedCondition            EarnedCondition           @map("earned_condition")
+  refundPolicy               RefundPolicy              @map("refund_policy")
+  sourcePriceItemId          String?                   @map("source_price_item_id") @db.Uuid
+  createdAt                  DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("price_items")
+}
+
+model FundAllocation {
+  id                        String             @id @default(uuid()) @db.Uuid
+  collaborationId           String             @map("collaboration_id") @db.Uuid
+  priceItemId               String             @map("price_item_id") @db.Uuid
+  beneficiaryOrganizationId String             @map("beneficiary_organization_id") @db.Uuid
+  type                      FundAllocationType
+  amountMinor               BigInt             @map("amount_minor")
+  currency                  String             @db.Char(3)
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([priceItemId])
+  @@map("fund_allocations")
+}
+
+model Publication {
+  id                String            @id @default(uuid()) @db.Uuid
+  collaborationId   String            @map("collaboration_id") @db.Uuid
+  submittedByUserId String            @map("submitted_by_user_id") @db.Uuid
+  publicationUrl    String            @map("publication_url")
+  evidence          Json
+  status            PublicationStatus @default(SUBMITTED)
+  version           Int               @default(1)
+  verifiedAt        DateTime?         @map("verified_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, createdAt])
+  @@map("publications")
+}
+
+model PublicationCheck {
+  id              String                 @id @default(uuid()) @db.Uuid
+  publicationId   String                 @map("publication_id") @db.Uuid
+  checkedByUserId String                 @map("checked_by_user_id") @db.Uuid
+  checkType       String                 @map("check_type")
+  result          PublicationCheckResult
+  evidence        Json
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([publicationId, createdAt])
+  @@map("publication_checks")
+}
+
+model Settlement {
+  id                  String           @id @default(uuid()) @db.Uuid
+  collaborationId     String           @unique @map("collaboration_id") @db.Uuid
+  commercialVersionId String           @map("commercial_version_id") @db.Uuid
+  status              SettlementStatus @default(PENDING)
+  snapshot            Json
+  acceptedAt          DateTime         @map("accepted_at") @db.Timestamptz(6)
+  version             Int              @default(1)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("settlements")
+}
+
+model SettlementLine {
+  id                        String               @id @default(uuid()) @db.Uuid
+  settlementId              String               @map("settlement_id") @db.Uuid
+  beneficiaryOrganizationId String               @map("beneficiary_organization_id") @db.Uuid
+  type                      SettlementLineType
+  amountMinor               BigInt               @map("amount_minor")
+  currency                  String               @db.Char(3)
+  status                    SettlementLineStatus @default(PENDING)
+  snapshot                  Json
+  version                   Int                  @default(1)
+  createdAt                 DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([settlementId, beneficiaryOrganizationId, currency])
+  @@index([settlementId, status])
+  @@map("settlement_lines")
+}
+
+model SettlementAttempt {
+  id                String                  @id @default(uuid()) @db.Uuid
+  settlementLineId  String                  @map("settlement_line_id") @db.Uuid
+  idempotencyKey    String                  @unique @map("idempotency_key")
+  status            SettlementAttemptStatus
+  providerReference String?                 @unique @map("provider_reference")
+  failureCode       String?                 @map("failure_code")
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([settlementLineId, createdAt])
+  @@map("settlement_attempts")
+}
+
+// A dispute has one terminal decision. Its statement and supplied evidence are
+// historical records; resolving it changes only the aggregate lifecycle fields.
+model Dispute {
+  id                            String              @id @default(uuid()) @db.Uuid
+  collaborationId               String              @map("collaboration_id") @db.Uuid
+  openedByUserId                String              @map("opened_by_user_id") @db.Uuid
+  openedByOrganizationId        String              @map("opened_by_organization_id") @db.Uuid
+  reasonCode                    String              @map("reason_code")
+  statement                     Json
+  collaborationStatusBeforeOpen CollaborationStatus @map("collaboration_status_before_open")
+  status                        DisputeStatus       @default(OPEN)
+  version                       Int                 @default(1)
+  resolvedAt                    DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  createdAt                     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([collaborationId, status, createdAt])
+  @@map("disputes")
+}
+
+model DisputeEvidence {
+  id                        String              @id @default(uuid()) @db.Uuid
+  disputeId                 String              @map("dispute_id") @db.Uuid
+  submittedByUserId         String              @map("submitted_by_user_id") @db.Uuid
+  submittedByOrganizationId String              @map("submitted_by_organization_id") @db.Uuid
+  type                      DisputeEvidenceType
+  content                   Json
+  createdAt                 DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_evidences")
+}
+
+model ArbitrationDecision {
+  id              String              @id @default(uuid()) @db.Uuid
+  disputeId       String              @unique @map("dispute_id") @db.Uuid
+  decidedByUserId String              @map("decided_by_user_id") @db.Uuid
+  type            DisputeDecisionType
+  rationale       String
+  facts           Json
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("arbitration_decisions")
+}
+
+// A block remembers the exact retryable state that existed before the dispute.
+// Releases are append-only rows, so the evidence trail is never rewritten.
+model DisputeSettlementBlock {
+  id                String               @id @default(uuid()) @db.Uuid
+  disputeId         String               @map("dispute_id") @db.Uuid
+  settlementLineId  String               @unique @map("settlement_line_id") @db.Uuid
+  blockedFromStatus SettlementLineStatus @map("blocked_from_status")
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_settlement_blocks")
+}
+
+model DisputeSettlementRelease {
+  id                       String   @id @default(uuid()) @db.Uuid
+  disputeSettlementBlockId String   @unique @map("dispute_settlement_block_id") @db.Uuid
+  arbitrationDecisionId    String   @map("arbitration_decision_id") @db.Uuid
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("dispute_settlement_releases")
+}
+
+// Financial corrections are explicit movements, never edits of frozen PriceItems
+// or FundAllocations. Amounts are always positive minor units; payer/beneficiary
+// establish direction without relying on a sign convention.
+model FinancialAdjustment {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  disputeId                 String                  @map("dispute_id") @db.Uuid
+  arbitrationDecisionId     String                  @map("arbitration_decision_id") @db.Uuid
+  type                      FinancialAdjustmentType
+  sourcePriceItemId         String                  @map("source_price_item_id") @db.Uuid
+  reversalPriceItemId       String                  @unique @map("reversal_price_item_id") @db.Uuid
+  payerOrganizationId       String                  @map("payer_organization_id") @db.Uuid
+  beneficiaryOrganizationId String                  @map("beneficiary_organization_id") @db.Uuid
+  amountMinor               BigInt                  @map("amount_minor")
+  currency                  String                  @db.Char(3)
+  createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([disputeId, createdAt])
+  @@index([sourcePriceItemId])
+  @@map("financial_adjustments")
+}
+
+model CampaignParticipant {
+  id             String                  @id @default(uuid()) @db.Uuid
+  campaignId     String                  @map("campaign_id") @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  role           CampaignParticipantRole
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  campaign       Campaign                @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, organizationId, role])
+  @@index([organizationId, role])
+  @@map("campaign_participants")
+}
+
+model CollaborationParticipant {
+  id              String                       @id @default(uuid()) @db.Uuid
+  collaborationId String                       @map("collaboration_id") @db.Uuid
+  organizationId  String                       @map("organization_id") @db.Uuid
+  role            CollaborationParticipantRole
+  createdAt       DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  collaboration   Collaboration                @relation(fields: [collaborationId], references: [id], onDelete: Restrict)
+  organization    Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([collaborationId, organizationId, role])
+  @@index([organizationId, role])
+  @@map("collaboration_participants")
+}
+
+model CreatorManagementRelation {
+  id                        String                            @id @default(uuid()) @db.Uuid
+  mcnOrganizationId         String                            @map("mcn_organization_id") @db.Uuid
+  creatorOrganizationId     String                            @map("creator_organization_id") @db.Uuid
+  relationshipType          CreatorManagementRelationshipType @map("relationship_type")
+  defaultFeeMode            McnDefaultFeeMode                 @default(NONE) @map("default_fee_mode")
+  commissionRateBasisPoints Int?                              @map("commission_rate_basis_points")
+  fixedFeeAmountMinor       BigInt?                           @map("fixed_fee_amount_minor")
+  currency                  String                            @default("CNY") @db.Char(3)
+  effectiveFrom             DateTime                          @map("effective_from") @db.Timestamptz(6)
+  effectiveTo               DateTime?                         @map("effective_to") @db.Timestamptz(6)
+  status                    CreatorManagementRelationStatus   @default(DRAFT)
+  contractReference         String?                           @map("contract_reference")
+  version                   Int                               @default(1)
+  createdByUserId           String                            @map("created_by_user_id") @db.Uuid
+  createdAt                 DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime                          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  mcnOrganization           Organization                      @relation("RelationMcnOrganization", fields: [mcnOrganizationId], references: [id], onDelete: Restrict)
+  creatorOrganization       Organization                      @relation("RelationCreatorOrganization", fields: [creatorOrganizationId], references: [id], onDelete: Restrict)
+  createdByUser             User                              @relation("RelationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([mcnOrganizationId, status, effectiveFrom])
+  @@index([creatorOrganizationId, status, effectiveFrom])
+  @@map("creator_management_relations")
+}
+
+model DomainEvent {
+  id               String       @id @default(uuid()) @db.Uuid
+  eventType        String       @map("event_type")
+  aggregateType    String       @map("aggregate_type")
+  aggregateId      String       @map("aggregate_id") @db.Uuid
+  aggregateVersion Int          @map("aggregate_version")
+  payload          Json
+  traceId          String       @map("trace_id")
+  actorUserId      String?      @map("actor_user_id") @db.Uuid
+  occurredAt       DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUser        User?        @relation("DomainEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  outboxEvent      OutboxEvent?
+
+  @@index([aggregateType, aggregateId, occurredAt])
+  @@map("domain_events")
+}
+
+model OutboxEvent {
+  id            String      @id @default(uuid()) @db.Uuid
+  domainEventId String      @unique @map("domain_event_id") @db.Uuid
+  eventType     String      @map("event_type")
+  aggregateType String      @map("aggregate_type")
+  aggregateId   String      @map("aggregate_id") @db.Uuid
+  payload       Json
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  publishedAt   DateTime?   @map("published_at") @db.Timestamptz(6)
+  attempts      Int         @default(0)
+  domainEvent   DomainEvent @relation(fields: [domainEventId], references: [id], onDelete: Restrict)
+
+  @@index([publishedAt, occurredAt])
+  @@map("outbox_events")
+}
+
+model OperationLog {
+  id             String        @id @default(uuid()) @db.Uuid
+  actorUserId    String?       @map("actor_user_id") @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  action         String
+  targetType     String        @map("target_type")
+  targetId       String        @map("target_id") @db.Uuid
+  metadata       Json
+  traceId        String        @map("trace_id")
+  occurredAt     DateTime      @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUser      User?         @relation("OperationLogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization   Organization? @relation("OperationLogOrganization", fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, occurredAt])
+  @@index([organizationId, occurredAt])
+  @@map("operation_logs")
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  scope          String
+  idempotencyKey String   @map("idempotency_key")
+  requestHash    String   @map("request_hash")
+  response       Json
+  actorUserId    String   @map("actor_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorUser      User     @relation("IdempotencyActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([scope, idempotencyKey])
+  @@map("idempotency_records")
+}

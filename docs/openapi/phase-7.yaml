@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 7
+  version: 0.7.0
+  description: Formal disputes, immutable evidence, arbitration adjustments, and platform operations reads.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/disputes:
+    post:
+      summary: Participant opens one active dispute and blocks every unfinished settlement line
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OpenDispute' } } } }
+      responses: { '201': { description: Dispute opened and unfinished lines blocked }, '409': { $ref: '#/components/responses/ApiError' } }
+  /disputes/{disputeId}/evidences:
+    post:
+      summary: Participant appends immutable evidence to an open dispute
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/DisputeId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Evidence' } } } }
+      responses: { '201': { description: Evidence appended }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/disputes/{disputeId}/release-settlement:
+    post:
+      summary: Platform arbitration releases blocked lines back to their exact pre-dispute retry state
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/DisputeId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Decision' } } } }
+      responses: { '201': { description: Immutable release decision recorded }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/disputes/{disputeId}/award-merchant-refund:
+    post:
+      summary: Platform awards an escrow-backed merchant refund with a reversal PriceItem and immutable financial adjustment
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/DisputeId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MerchantRefundDecision' } } } }
+      responses: { '201': { description: Arbitration decision and append-only adjustment recorded }, '409': { $ref: '#/components/responses/ApiError' } }
+  /disputes/{disputeId}:
+    get:
+      summary: Role-authorized case view with evidence, decision, blocks, releases, and financial adjustments
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/DisputeId' }]
+      responses: { '200': { description: Operational dispute case } }
+  /admin/operations/disputes:
+    get:
+      summary: Platform operational case queue
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Latest dispute cases and blocked-line counts } }
+  /admin/operations/transactions:
+    get:
+      summary: Platform global transaction search across settlement lines and financial adjustments
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { name: query, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }]
+      responses: { '200': { description: Matching immutable transaction records } }
+  /admin/operations/logs:
+    get:
+      summary: Platform append-only operation-log view, optionally scoped to a target UUID
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { name: targetId, in: query, required: false, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Operation audit trail } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+    DisputeId: { name: disputeId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    OpenDispute:
+      type: object
+      required: [expectedVersion, reasonCode, statement]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        reasonCode: { type: string, maxLength: 80 }
+        statement: { type: object, additionalProperties: true }
+    Evidence:
+      type: object
+      required: [type, content]
+      properties:
+        type: { type: string, enum: [STATEMENT, DOCUMENT, PLATFORM_RECORD, PAYMENT_RECORD, OTHER] }
+        content: { type: object, additionalProperties: true }
+    Decision:
+      type: object
+      required: [expectedVersion, rationale, facts]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        rationale: { type: string, maxLength: 4000 }
+        facts: { type: object, additionalProperties: true }
+    MerchantRefundDecision:
+      allOf:
+        - $ref: '#/components/schemas/Decision'
+        - type: object
+          required: [sourcePriceItemId, amountMinor]
+          properties:
+            sourcePriceItemId: { type: string, format: uuid }
+            amountMinor: { type: string, pattern: '^[1-9][0-9]*$' }
+  responses:
+    ApiError: { description: Stable application error }
