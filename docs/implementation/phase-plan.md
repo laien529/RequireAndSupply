@@ -89,3 +89,11 @@ never authority to introduce deferred architecture early.
 2. Delivery lease/attempt operational contract, recovery integration coverage, and no-duplicate projection proof.
 3. Release-readiness: migration/rollback boundary, backup/restore rehearsal, alert thresholds, and end-to-end smoke path.
 4. No new commercial, settlement, dispute, or money policy.
+
+## Phase 10 — notification delivery and preferences
+
+1. Versioned user-owned notification preferences and an authenticated API/UI contract.
+2. Email/push adapters, provider idempotency, durable delivery jobs, and append-only attempts.
+3. Bounded retry/lease recovery isolated from the business outbox and its immutable payload.
+4. Delivery observability, migration, OpenAPI, and failure/validation tests.
+5. No changes to business facts, funds, disputes, settlement, or outbox delivery semantics.

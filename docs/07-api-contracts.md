@@ -75,6 +75,8 @@ GET  /campaigns/:id/progress
 GET  /credit-metrics/me
 GET  /admin/operations/outbox
 POST /admin/operations/outbox/:eventId/retry
+GET  /notification-preferences
+POST /notification-preferences
 ```
 
 ## 前端动作

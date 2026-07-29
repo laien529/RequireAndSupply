@@ -14,14 +14,15 @@
 - Phase 7 is implemented: formal disputes/evidence, immutable arbitration decisions and merchant-refund adjustments, unfinished-line blocking/release, dispute guards for acceptance/payout workers, and platform operational case/transaction/audit reads.
 - Phase 8 is implemented: idempotent outbox projections, user inbox notifications, campaign progress, basic credit metrics, retry monitoring, and bounded worker recovery safeguards.
 - Phase 9 is implemented: platform-audited rescheduling for failed/stale outbox delivery and V1 release-readiness runbooks.
+- Phase 10 is implemented: user-owned notification preferences plus durable, independently retryable email/push delivery attempts.
 
 ## Current phase
 
-Phase 9 — complete.
+Phase 10 — complete.
 
 ## Next verified work
 
-1. Start Phase 10 — notification delivery and preferences — using the post-V1 roadmap and Phase 9 handoff.
+1. Start Phase 11 — external publication verification extension — only after recording the platform and authorization boundary described in the post-V1 roadmap and Phase 10 handoff.
 
 ## Non-negotiable commercial rule
 
@@ -43,6 +44,7 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - Phase 7 migration `202607280011_phase7_disputes_operations` deployed locally; schema validation passed.
 - Phase 7 full workspace lint, typecheck, tests (28 total), build, and diff check passed.
 - Phase 8 migration `202607280012_phase8_async_projections` and Phase 9 migration `202607290013_phase9_outbox_operational_recovery` deployed locally; full lint, typecheck, tests, build, Prisma validation, and diff check passed.
+- Phase 10 adds migration `202607290014_phase10_notification_delivery_preferences`; its local deployment and full quality-gate result are recorded in the Phase 10 handoff.
 
 ## Known limitations and risks
 

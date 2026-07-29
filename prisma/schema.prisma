@@ -289,23 +289,75 @@ enum ChangeProposalStatus {
 }
 
 model User {
-  id                 String                      @id @default(uuid()) @db.Uuid
-  email              String                      @unique @db.Citext
-  displayName        String                      @map("display_name")
-  status             UserStatus                  @default(ACTIVE)
-  version            Int                         @default(1)
-  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  memberships        Membership[]
-  createdRelations   CreatorManagementRelation[] @relation("RelationCreatedBy")
-  domainEvents       DomainEvent[]               @relation("DomainEventActor")
-  operationLogs      OperationLog[]              @relation("OperationLogActor")
-  idempotencyRecords IdempotencyRecord[]         @relation("IdempotencyActor")
-  fundingOrders      FundingOrder[]              @relation("FundingOrderCreatedBy")
-  notifications      Notification[]
-  inboxEntries       UserInboxEntry[]
+  id                     String                      @id @default(uuid()) @db.Uuid
+  email                  String                      @unique @db.Citext
+  displayName            String                      @map("display_name")
+  status                 UserStatus                  @default(ACTIVE)
+  version                Int                         @default(1)
+  createdAt              DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships            Membership[]
+  createdRelations       CreatorManagementRelation[] @relation("RelationCreatedBy")
+  domainEvents           DomainEvent[]               @relation("DomainEventActor")
+  operationLogs          OperationLog[]              @relation("OperationLogActor")
+  idempotencyRecords     IdempotencyRecord[]         @relation("IdempotencyActor")
+  fundingOrders          FundingOrder[]              @relation("FundingOrderCreatedBy")
+  notifications          Notification[]
+  inboxEntries           UserInboxEntry[]
+  notificationPreference NotificationPreference?
 
   @@map("users")
+}
+
+model NotificationPreference {
+  userId       String   @id @map("user_id") @db.Uuid
+  emailEnabled Boolean  @default(true) @map("email_enabled")
+  pushEnabled  Boolean  @default(false) @map("push_enabled")
+  pushEndpoint String?  @map("push_endpoint")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("notification_preferences")
+}
+
+model NotificationDeliveryJob {
+  id             String                        @id @default(uuid()) @db.Uuid
+  notificationId String                        @map("notification_id") @db.Uuid
+  channel        String
+  destination    String
+  status         String                        @default("PENDING")
+  attempts       Int                           @default(0)
+  availableAt    DateTime                      @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedAt       DateTime?                     @map("locked_at") @db.Timestamptz(6)
+  lockedBy       String?                       @map("locked_by")
+  deliveredAt    DateTime?                     @map("delivered_at") @db.Timestamptz(6)
+  version        Int                           @default(1)
+  createdAt      DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  notification   Notification                  @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  attemptsLog    NotificationDeliveryAttempt[]
+
+  @@unique([notificationId, channel])
+  @@index([status, availableAt])
+  @@map("notification_delivery_jobs")
+}
+
+model NotificationDeliveryAttempt {
+  id                String                  @id @default(uuid()) @db.Uuid
+  deliveryJobId     String                  @map("delivery_job_id") @db.Uuid
+  attemptNumber     Int                     @map("attempt_number")
+  status            String
+  providerReference String?                 @map("provider_reference")
+  failureCode       String?                 @map("failure_code")
+  failureDetail     String?                 @map("failure_detail")
+  attemptedAt       DateTime                @default(now()) @map("attempted_at") @db.Timestamptz(6)
+  deliveryJob       NotificationDeliveryJob @relation(fields: [deliveryJobId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryJobId, attemptNumber])
+  @@index([deliveryJobId, attemptedAt])
+  @@map("notification_delivery_attempts")
 }
 
 model Organization {
@@ -994,15 +1046,16 @@ model ProcessedEvent {
 }
 
 model Notification {
-  id            String          @id @default(uuid()) @db.Uuid
-  outboxEventId String          @map("outbox_event_id") @db.Uuid
-  userId        String          @map("user_id") @db.Uuid
+  id            String                    @id @default(uuid()) @db.Uuid
+  outboxEventId String                    @map("outbox_event_id") @db.Uuid
+  userId        String                    @map("user_id") @db.Uuid
   type          String
   title         String
   payload       Json
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  user          User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user          User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
   inboxEntry    UserInboxEntry?
+  deliveryJobs  NotificationDeliveryJob[]
 
   @@unique([outboxEventId, userId, type])
   @@index([userId, createdAt])
