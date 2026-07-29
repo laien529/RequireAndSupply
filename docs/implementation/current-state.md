@@ -22,10 +22,11 @@
 - Phase 15 is implemented: automatic/manual closure of never-accepted negotiations, append-only selection-release audit facts, and safe application/capacity recovery with no escrow movement.
 - Phase 16 is implemented: brand-only Task closure after all obligations are terminal, immutable original-funding-source refund instructions, bounded asynchronous dispatch, and signed callback-only `REFUND_DEBIT` posting.
 - Phase 17 is implemented: role-filtered, read-only funds-finality and dispute guidance for accepted collaborations; it creates no financial or workflow facts.
+- Phase 18 is implemented: platform-only, read-only dispute-finality summaries and manual-operation guidance; it creates no arbitration or financial fact.
 
 ## Current phase
 
-Phase 17 — implemented; validation status is recorded in the Phase 17 handoff.
+Phase 18 — implemented; validation status is recorded in the Phase 18 handoff.
 
 ## Next verified work
 
@@ -60,6 +61,9 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - Phase 16 migration `202607290020_phase16_task_escrow_refunds` is deployed locally. Full workspace lint, typecheck, build, 54 tests, Prisma validation and diff checks passed. An authenticated runtime smoke created a fresh zero-obligation Task, funded it, closed it, and accepted the signed successful refund callback.
 
 ## Known limitations and risks
+
+- 跨 Phase 的未实现能力、决策门与前置条件统一登记在
+  [`deferred-scope-register.md`](./deferred-scope-register.md)。后续 Phase 必须先检查并更新该登记册。
 
 - JWT issuance/identity-provider integration is intentionally deferred; Phase 1 verifies HS256 tokens for already-provisioned active users.
 - Recipient clawbacks after a completed payout, partial reallocation to another beneficiary, and multi-stage arbitration remain intentionally deferred; see `docs/implementation/phase-7-handoff.md`.

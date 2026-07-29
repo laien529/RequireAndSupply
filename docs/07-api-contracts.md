@@ -208,11 +208,14 @@ GET  /disputes/:disputeId
 GET  /admin/operations/disputes
 GET  /admin/operations/transactions?query=...
 GET  /admin/operations/logs?targetId=...
+GET  /admin/disputes/:id/finality
 ```
 
 发起人、达人、商家或已显式加入 Collaboration 的 MCN 才能开启争议并附加证据；仲裁与全局运营读取仅限 `PLATFORM` 组织。所有写动作要求 `Idempotency-Key`，并以 dispute 或 collaboration 的 `expectedVersion` 防止并发覆盖。开启争议会在同一 serializable transaction 中阻断未完成结算行、写 Domain Event、Outbox Event 和 Operation Log；Worker 和手动结算在执行时重新检查 `OPEN` 争议。
 
 仲裁 API 不接受隐式金额符号：`award-merchant-refund` 需要 `sourcePriceItemId` 与正数 `amountMinor`。服务在事务中验证来源归属、历史调整上限、可用 escrow 与币种，追加 reversal PriceItem/financial adjustment/refund ledger entry，而不编辑冻结的 Commercial Version、Price Item、Fund Allocation、Settlement Line 或 Settlement Attempt。完整模式见 `docs/openapi/phase-7.yaml`。
+
+`GET /admin/disputes/:id/finality` 仅向 PLATFORM 组织返回争议终局资金摘要与人工运营指引。它不会将显示的托管余额解释为退款资格，也不会产生混合仲裁、自动放行、allocation 退款、重分配、收款人替换或 clawback。完整模式见 `docs/openapi/phase-18.yaml`。
 
 ## Phase 17：资金终局性只读视图
 

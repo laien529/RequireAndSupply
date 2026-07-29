@@ -9,13 +9,17 @@ import { OrganizationContextGuard } from '../organizations/organization-context.
 import { PermissionGuard } from '../organizations/permission.guard.js';
 import { RequirePermissions } from '../organizations/permissions.decorator.js';
 import { DisputesService } from './disputes.service.js';
+import { DisputeFinalityService } from './dispute-finality.service.js';
 
 const evidenceTypes = new Set(['STATEMENT', 'DOCUMENT', 'PLATFORM_RECORD', 'PAYMENT_RECORD', 'OTHER']);
 
 @Controller()
 @UseGuards(JwtAuthenticationGuard, OrganizationContextGuard, PermissionGuard)
 export class DisputesController {
-  public constructor(private readonly disputes: DisputesService) {}
+  public constructor(
+    private readonly disputes: DisputesService,
+    private readonly disputeFinality: DisputeFinalityService,
+  ) {}
 
   @Post('collaborations/:collaborationId/disputes')
   @RequirePermissions('marketplace:apply')
@@ -55,6 +59,12 @@ export class DisputesController {
   @Get('admin/operations/disputes')
   @RequirePermissions('organization:manage')
   public cases(@Req() req: Request) { return this.disputes.getOperationalCases(organizationContext(req)); }
+
+  @Get('admin/disputes/:disputeId/finality')
+  @RequirePermissions('organization:manage')
+  public getFinality(@Param('disputeId') disputeId: string, @Req() req: Request) {
+    return this.disputeFinality.getFinality({ disputeId: pathUuid(disputeId, 'disputeId'), context: organizationContext(req) });
+  }
 
   @Get('admin/operations/transactions')
   @RequirePermissions('organization:manage')
