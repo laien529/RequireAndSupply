@@ -446,39 +446,41 @@ model MembershipRole {
 // Phase 2 and Phase 3 add their business fields and actions; participant foreign keys
 // are created now so a project role can never be represented by a loose polymorphic ID.
 model Campaign {
-  id                  String                @id @default(uuid()) @db.Uuid
-  ownerOrganizationId String                @map("owner_organization_id") @db.Uuid
-  version             Int                   @default(1)
-  mode                CampaignMode          @default(QUICK)
-  status              CampaignStatus        @default(DRAFT)
-  title               String                @default("")
-  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  ownerOrganization   Organization          @relation("CampaignOwner", fields: [ownerOrganizationId], references: [id], onDelete: Restrict)
+  id                  String                            @id @default(uuid()) @db.Uuid
+  ownerOrganizationId String                            @map("owner_organization_id") @db.Uuid
+  version             Int                               @default(1)
+  mode                CampaignMode                      @default(QUICK)
+  status              CampaignStatus                    @default(DRAFT)
+  title               String                            @default("")
+  updatedAt           DateTime                          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt           DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
+  ownerOrganization   Organization                      @relation("CampaignOwner", fields: [ownerOrganizationId], references: [id], onDelete: Restrict)
   participants        CampaignParticipant[]
   collaborations      Collaboration[]
   tasks               Task[]
+  searchProjections   MarketplaceTaskSearchProjection[]
 
   @@index([ownerOrganizationId])
   @@map("campaigns")
 }
 
 model Task {
-  id                    String              @id @default(uuid()) @db.Uuid
-  campaignId            String              @map("campaign_id") @db.Uuid
+  id                    String                           @id @default(uuid()) @db.Uuid
+  campaignId            String                           @map("campaign_id") @db.Uuid
   title                 String
-  creatorFeeAmountMinor BigInt              @map("creator_fee_amount_minor")
-  currency              String              @db.Char(3)
-  capacity              Int                 @default(1)
-  status                TaskStatus          @default(DRAFT)
-  version               Int                 @default(1)
-  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  campaign              Campaign            @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  creatorFeeAmountMinor BigInt                           @map("creator_fee_amount_minor")
+  currency              String                           @db.Char(3)
+  capacity              Int                              @default(1)
+  status                TaskStatus                       @default(DRAFT)
+  version               Int                              @default(1)
+  createdAt             DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  campaign              Campaign                         @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   requirements          TaskRequirement[]
   fundingOrders         FundingOrder[]
   escrowBalance         EscrowBalance?
   escrowEntries         EscrowLedgerEntry[]
+  searchProjection      MarketplaceTaskSearchProjection?
 
   @@index([campaignId, status])
   @@map("tasks")
@@ -1124,6 +1126,27 @@ model CampaignProgressProjection {
   updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("campaign_progress_projections")
+}
+
+model MarketplaceTaskSearchProjection {
+  taskId                String   @id @map("task_id") @db.Uuid
+  campaignId            String   @map("campaign_id") @db.Uuid
+  title                 String
+  creatorFeeAmountMinor BigInt   @map("creator_fee_amount_minor")
+  currency              String   @db.Char(3)
+  capacity              Int
+  availableSlots        Int      @map("available_slots")
+  requirements          Json
+  isRecruiting          Boolean  @map("is_recruiting")
+  isEscrowFunded        Boolean  @map("is_escrow_funded")
+  lastEventOccurredAt   DateTime @map("last_event_occurred_at") @db.Timestamptz(6)
+  version               Int      @default(1)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  task                  Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  campaign              Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([updatedAt, taskId])
+  @@map("marketplace_task_search_projections")
 }
 
 model OrganizationCreditMetric {

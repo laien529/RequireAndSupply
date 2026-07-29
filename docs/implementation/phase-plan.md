@@ -103,3 +103,11 @@ never authority to introduce deferred architecture early.
 1. Validate only creator-submitted public HTTPS URLs; no OAuth, private data, or platform scraping.
 2. Append-only availability evidence and durable bounded retry jobs.
 3. Preserve existing explicit platform verification as the only publication state transition.
+
+## Phase 12 — search and basic matching
+
+1. Rebuildable marketplace-task search projection consumed idempotently from the existing outbox.
+2. Creator-only task search using explicit title, currency, minor-unit fee, and requirement-type filters.
+3. Stable, explainable filter-intersection response with projection freshness and no credit-metric input.
+4. Compact marketplace UI, OpenAPI, migration, and projection/search tests.
+5. No automatic recommendations, selection, eligibility decisions, or changes to commercial, funds, disputes, settlement, or outbox invariants.

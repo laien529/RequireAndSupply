@@ -7,6 +7,7 @@ const consumers = [
   'inbox-projection',
   'campaign-progress-projection',
   'credit-metrics-projection',
+  'marketplace-task-search-projection',
 ] as const;
 export const outboxBatchSize = 20;
 interface OutboxRow extends QueryResultRow {
@@ -67,6 +68,7 @@ export class OutboxConsumerService implements OnModuleInit, OnModuleDestroy {
       await processOnce(client, consumers[0], event, projectInbox);
       await processOnce(client, consumers[1], event, projectProgress);
       await processOnce(client, consumers[2], event, projectCredit);
+      await processOnce(client, consumers[3], event, projectMarketplaceTaskSearch);
       await client.query(
         `UPDATE outbox_events SET published_at=CURRENT_TIMESTAMP,locked_at=NULL,locked_by=NULL,last_error=NULL,last_error_at=NULL WHERE id=$1 AND published_at IS NULL`,
         [event.id],
@@ -246,6 +248,56 @@ async function projectCredit(client: PoolClient, event: OutboxRow): Promise<void
     );
   }
 }
+async function projectMarketplaceTaskSearch(client: PoolClient, event: OutboxRow): Promise<void> {
+  for (const taskId of await tasksFor(client, event)) {
+    const row = (
+      await client.query<{
+        task_id: string;
+        campaign_id: string;
+        title: string;
+        creator_fee_amount_minor: string;
+        currency: string;
+        capacity: number;
+        available_slots: number;
+        requirements: unknown;
+        is_recruiting: boolean;
+        is_escrow_funded: boolean;
+      }>(
+        `SELECT t.id task_id,t.campaign_id,t.title,t.creator_fee_amount_minor::text,t.currency,t.capacity,
+          GREATEST(t.capacity-selected.selected_count,0) available_slots,
+          COALESCE(jsonb_agg(jsonb_build_object('type',r.type::text,'title',r.title,'detail',r.detail,'required',r.required) ORDER BY r.sort_order) FILTER (WHERE r.id IS NOT NULL),'[]'::jsonb) requirements,
+          t.status='RECRUITING' is_recruiting,
+          COALESCE(e.funded_amount_minor>e.released_amount_minor+e.refunded_amount_minor,false) is_escrow_funded
+         FROM tasks t
+         LEFT JOIN escrow_balances e ON e.task_id=t.id
+         LEFT JOIN LATERAL (SELECT COUNT(*)::int selected_count FROM collaborations c WHERE c.task_id=t.id AND c.status IN ('SELECTED','IN_PROGRESS')) selected ON true
+         LEFT JOIN task_requirements r ON r.task_id=t.id
+         WHERE t.id=$1
+         GROUP BY t.id,e.funded_amount_minor,e.released_amount_minor,e.refunded_amount_minor,selected.selected_count`,
+        [taskId],
+      )
+    ).rows[0];
+    if (!row) continue;
+    await client.query(
+      `INSERT INTO marketplace_task_search_projections(task_id,campaign_id,title,creator_fee_amount_minor,currency,capacity,available_slots,requirements,is_recruiting,is_escrow_funded,last_event_occurred_at)
+       VALUES($1,$2,$3,$4::bigint,$5,$6,$7,$8::jsonb,$9,$10,$11)
+       ON CONFLICT(task_id) DO UPDATE SET campaign_id=EXCLUDED.campaign_id,title=EXCLUDED.title,creator_fee_amount_minor=EXCLUDED.creator_fee_amount_minor,currency=EXCLUDED.currency,capacity=EXCLUDED.capacity,available_slots=EXCLUDED.available_slots,requirements=EXCLUDED.requirements,is_recruiting=EXCLUDED.is_recruiting,is_escrow_funded=EXCLUDED.is_escrow_funded,last_event_occurred_at=GREATEST(marketplace_task_search_projections.last_event_occurred_at,EXCLUDED.last_event_occurred_at),version=marketplace_task_search_projections.version+1,updated_at=CURRENT_TIMESTAMP`,
+      [
+        row.task_id,
+        row.campaign_id,
+        row.title,
+        row.creator_fee_amount_minor,
+        row.currency,
+        row.capacity,
+        row.available_slots,
+        JSON.stringify(row.requirements),
+        row.is_recruiting,
+        row.is_escrow_funded,
+        event.occurred_at,
+      ],
+    );
+  }
+}
 async function campaignFor(client: PoolClient, event: OutboxRow): Promise<string | undefined> {
   const sql =
     event.aggregate_type === 'Campaign'
@@ -254,6 +306,47 @@ async function campaignFor(client: PoolClient, event: OutboxRow): Promise<string
         ? 'SELECT campaign_id id FROM tasks WHERE id=$1'
         : `SELECT c.campaign_id id FROM collaborations c WHERE c.id=COALESCE((SELECT collaboration_id FROM disputes WHERE id=$1),(SELECT collaboration_id FROM publications WHERE id=$1),(SELECT s.collaboration_id FROM settlement_lines sl JOIN settlements s ON s.id=sl.settlement_id WHERE sl.id=$1),$1::uuid)`;
   return (await client.query<{ id: string }>(sql, [event.aggregate_id])).rows[0]?.id;
+}
+async function tasksFor(client: PoolClient, event: OutboxRow): Promise<string[]> {
+  let sql: string;
+  switch (event.aggregate_type) {
+    case 'Task':
+      sql = 'SELECT id FROM tasks WHERE id=$1';
+      break;
+    case 'Campaign':
+      sql = 'SELECT id FROM tasks WHERE campaign_id=$1';
+      break;
+    case 'FundingOrder':
+      sql = 'SELECT task_id id FROM funding_orders WHERE id=$1';
+      break;
+    case 'Application':
+      sql = 'SELECT task_id id FROM applications WHERE id=$1';
+      break;
+    case 'Invitation':
+      sql = 'SELECT task_id id FROM invitations WHERE id=$1';
+      break;
+    case 'Collaboration':
+      sql = 'SELECT task_id id FROM collaborations WHERE id=$1';
+      break;
+    case 'Publication':
+      sql = 'SELECT c.task_id id FROM publications p JOIN collaborations c ON c.id=p.collaboration_id WHERE p.id=$1';
+      break;
+    case 'Dispute':
+      sql = 'SELECT c.task_id id FROM disputes d JOIN collaborations c ON c.id=d.collaboration_id WHERE d.id=$1';
+      break;
+    case 'Settlement':
+      sql = 'SELECT c.task_id id FROM settlements s JOIN collaborations c ON c.id=s.collaboration_id WHERE s.id=$1';
+      break;
+    case 'SettlementLine':
+      sql = 'SELECT c.task_id id FROM settlement_lines sl JOIN settlements s ON s.id=sl.settlement_id JOIN collaborations c ON c.id=s.collaboration_id WHERE sl.id=$1';
+      break;
+    case 'ChangeProposal':
+      sql = 'SELECT c.task_id id FROM change_proposals cp JOIN collaborations c ON c.id=cp.collaboration_id WHERE cp.id=$1';
+      break;
+    default:
+      return [];
+  }
+  return (await client.query<{ id: string }>(sql, [event.aggregate_id])).rows.map((row) => row.id);
 }
 async function organizationsFor(client: PoolClient, event: OutboxRow): Promise<string[]> {
   const campaign = await campaignFor(client, event);

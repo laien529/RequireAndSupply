@@ -16,6 +16,7 @@ export default function HomePage() {
           <div className="rounded-lg border border-slate-200 p-4">6. 发布验证、验收与分账结算</div>
           <div className="rounded-lg border border-slate-200 p-4">7. 争议证据、仲裁与运营审计</div>
           <div className="rounded-lg border border-slate-200 p-4">8. 异步通知、进度投影与信用指标</div>
+          <div className="rounded-lg border border-slate-200 p-4">9. 投影搜索与显式条件匹配</div>
         </div>
       </section>
     </main>
