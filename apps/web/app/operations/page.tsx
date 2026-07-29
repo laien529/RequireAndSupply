@@ -4,6 +4,7 @@ const safeguards = [
   ['资金调整', '商家退款只从可用托管余额支付，同时追加 Financial Adjustment、REVERSAL PriceItem 和 REFUND_DEBIT。'],
   ['可审计运营', '争议案卷、全局交易检索和操作日志都读取不可变事实，敏感读取仅限平台组织。'],
   ['异步恢复', 'Outbox 失败保留错误与退避时间；平台可在运营接口查看待处理、锁定和重试关注项。'],
+  ['受审计重试', '只有失败或超时租约的未发布事件可用 expectedVersion 与 Idempotency-Key 重新调度；原始 payload 和尝试次数不会回退。'],
 ];
 
 export default function OperationsPage() {

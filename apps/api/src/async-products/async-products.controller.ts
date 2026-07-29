@@ -17,4 +17,5 @@ export class AsyncProductsController {
   @Get('campaigns/:campaignId/progress') public progress(@Param('campaignId') campaignId:string,@Req() req:Request) { return this.service.getCampaignProgress(pathUuid(campaignId,'campaignId'), organizationContext(req)); }
   @Get('credit-metrics/me') public credit(@Req() req:Request) { return this.service.getCredit(organizationContext(req)); }
   @Get('admin/operations/outbox') @RequirePermissions('organization:manage') public outbox(@Req() req:Request) { return this.service.getOutboxHealth(organizationContext(req)); }
+  @Post('admin/operations/outbox/:eventId/retry') @RequirePermissions('organization:manage') public retry(@Param('eventId') eventId:string,@Body() body:unknown,@Headers('idempotency-key') key:string|undefined,@Req() req:Request) { const input=objectInput(body); return this.service.retryOutboxEvent({actor:requestActor(req),context:organizationContext(req),eventId:pathUuid(eventId,'eventId'),expectedVersion:requiredInteger(input,'expectedVersion',1,Number.MAX_SAFE_INTEGER),idempotencyKey:idempotencyKey(key),traceId:req.traceId ?? 'trace-unavailable'}); }
 }

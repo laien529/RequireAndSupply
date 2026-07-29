@@ -13,14 +13,15 @@
 - Phase 6 is implemented: immutable publication evidence, objective platform checks, merchant and guarded 72-hour automatic acceptance, frozen multi-beneficiary settlements, independent payout attempts/retries, partial recovery, and MCN income reads.
 - Phase 7 is implemented: formal disputes/evidence, immutable arbitration decisions and merchant-refund adjustments, unfinished-line blocking/release, dispute guards for acceptance/payout workers, and platform operational case/transaction/audit reads.
 - Phase 8 is implemented: idempotent outbox projections, user inbox notifications, campaign progress, basic credit metrics, retry monitoring, and bounded worker recovery safeguards.
+- Phase 9 is implemented: platform-audited rescheduling for failed/stale outbox delivery and V1 release-readiness runbooks.
 
 ## Current phase
 
-Phase 8 — complete.
+Phase 9 — complete.
 
 ## Next verified work
 
-1. Start the next approved product phase using `docs/implementation/phase-8-handoff.md` from this Phase 8 branch.
+1. Start Phase 10 — notification delivery and preferences — using the post-V1 roadmap and Phase 9 handoff.
 
 ## Non-negotiable commercial rule
 
@@ -41,6 +42,7 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - API runtime: MinIO signed upload, immutable submission, structured critical issue, resolution verification, and guarded publication approval.
 - Phase 7 migration `202607280011_phase7_disputes_operations` deployed locally; schema validation passed.
 - Phase 7 full workspace lint, typecheck, tests (28 total), build, and diff check passed.
+- Phase 8 migration `202607280012_phase8_async_projections` and Phase 9 migration `202607290013_phase9_outbox_operational_recovery` deployed locally; full lint, typecheck, tests, build, Prisma validation, and diff check passed.
 
 ## Known limitations and risks
 
