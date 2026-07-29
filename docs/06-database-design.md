@@ -31,6 +31,8 @@ payment_attempts
 fund_allocations
 refunds
 settlements
+task_escrow_refunds
+task_escrow_refund_attempts
 publications
 publication_checks
 disputes
@@ -159,6 +161,16 @@ version
 ```
 
 `settlement_attempts` 保存每次外部付款尝试，最终状态后不可修改核心字段。
+
+## Task 关闭与未承诺托管退款
+
+`task_escrow_refunds` 是按原始 `funding_order` 创建的退款指令，保存付款方、正
+`amount_minor`、币种、支付渠道及稳定的 provider refund reference。其金额/来源不可
+改写；只有投递状态、版本和完成时间可变化。`task_escrow_refund_attempts` 严格只追加。
+
+成功回调必须在同一事务中追加关联 `task_escrow_refund_id` 的 `REFUND_DEBIT`、更新
+`escrow_balances.refunded_amount_minor`，并受既有 `released + refunded <= funded` 约束。
+不得从 Fund Allocation、Price Item 或已完成 payout 推导或扣回退款。
 
 ## 新增约束
 

@@ -17,6 +17,7 @@ import { PublicationsModule } from './publications/publications.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
 import { AsyncProductsModule } from './async-products/async-products.module.js';
 import { SearchModule } from './search/search.module.js';
+import { FundsFinalityModule } from './funds-finality/funds-finality.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { SearchModule } from './search/search.module.js';
     DisputesModule,
     AsyncProductsModule,
     SearchModule,
+    FundsFinalityModule,
   ],
   controllers: [HealthController],
   providers: [HealthService],

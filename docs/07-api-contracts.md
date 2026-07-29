@@ -69,6 +69,8 @@ POST /admin/publications/:id/verify
 POST /collaborations/:id/accept-result
 POST /collaborations/:id/disputes
 POST /admin/settlements/:id/execute
+POST /tasks/:id/close-and-refund
+GET  /collaborations/:id/funds-finality
 GET  /collaborations/:id/payment-stages
 POST /collaborations/:id/payment-stages/:stageId/accept
 POST /admin/collaborations/:id/payment-stages/:stageId/auto-accept
@@ -175,6 +177,14 @@ API 必须按当前角色过滤 Price Items：
 
 不得依赖前端隐藏敏感价格。
 
+## Task 关闭与原支付来源退款 API
+
+`POST /tasks/:id/close-and-refund` 是商家显式动作，必须携带 `expectedVersion` 和
+`Idempotency-Key`。后端仅在所有 Collaboration 为 `SETTLED` 或
+`NEGOTIATION_CLOSED`、无未完成 settlement/stage/争议时关闭 Task，并创建按成功
+Funding Order 拆分的退款指令。成功支付回调使用
+`POST /payments/simulated/refund-callback`；只有该签名回调可追加 `REFUND_DEBIT`。
+
 ## Phase 5 商业变更
 
 `POST /collaborations/:id/change-proposals` 只能引用一个状态为
@@ -203,3 +213,7 @@ GET  /admin/operations/logs?targetId=...
 发起人、达人、商家或已显式加入 Collaboration 的 MCN 才能开启争议并附加证据；仲裁与全局运营读取仅限 `PLATFORM` 组织。所有写动作要求 `Idempotency-Key`，并以 dispute 或 collaboration 的 `expectedVersion` 防止并发覆盖。开启争议会在同一 serializable transaction 中阻断未完成结算行、写 Domain Event、Outbox Event 和 Operation Log；Worker 和手动结算在执行时重新检查 `OPEN` 争议。
 
 仲裁 API 不接受隐式金额符号：`award-merchant-refund` 需要 `sourcePriceItemId` 与正数 `amountMinor`。服务在事务中验证来源归属、历史调整上限、可用 escrow 与币种，追加 reversal PriceItem/financial adjustment/refund ledger entry，而不编辑冻结的 Commercial Version、Price Item、Fund Allocation、Settlement Line 或 Settlement Attempt。完整模式见 `docs/openapi/phase-7.yaml`。
+
+## Phase 17：资金终局性只读视图
+
+`GET /collaborations/:id/funds-finality` 只读取合作状态、OPEN 争议、结算行计数和冻结资金摘要，并返回固定的操作边界说明。平台与任务商家可读取 Task escrow 总额；达人和已冻结受益方只能读取自身 allocation 总额。此接口不写 Event、Outbox、审计记录、退款、结算或任何状态；完整模式见 `docs/openapi/phase-17.yaml`。

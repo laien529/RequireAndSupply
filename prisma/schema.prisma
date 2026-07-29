@@ -110,6 +110,20 @@ enum EscrowLedgerEntryType {
   RELEASE_DEBIT
 }
 
+enum TaskEscrowRefundStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum TaskEscrowRefundAttemptStatus {
+  DISPATCHED
+  SUCCEEDED
+  FAILED
+  TIMED_OUT
+}
+
 enum ApplicationStatus {
   APPLIED
   WITHDRAWN
@@ -126,6 +140,7 @@ enum InvitationStatus {
 
 enum CollaborationStatus {
   SELECTED
+  NEGOTIATION_CLOSED
   IN_PROGRESS
   CONTENT_SUBMITTED
   REVISION_REQUIRED
@@ -137,6 +152,16 @@ enum CollaborationStatus {
   SETTLED
   PARTIALLY_SETTLED
   DISPUTED
+}
+
+// This records why a never-accepted selection was released. It is intentionally
+// specific to selection negotiation, not a universal cancellation workflow.
+enum CollaborationSelectionReleaseReason {
+  OFFER_EXPIRED
+  SELECTION_EXPIRED
+  CREATOR_DECLINED
+  MERCHANT_REJECTED_COUNTEROFFER
+  MCN_TERM_REJECTED
 }
 
 enum PublicationStatus {
@@ -302,6 +327,23 @@ enum ChangeProposalStatus {
   REJECTED
   EXPIRED
   CANCELLED
+}
+
+// Phase 14 is deliberately a small, recorded negotiation state machine rather
+// than a reusable workflow vocabulary.  A creator may counter exactly once.
+enum CommercialOfferStatus {
+  MERCHANT_PROPOSED
+  CREATOR_COUNTERED
+  MERCHANT_ACCEPTED
+  REJECTED
+  EXPIRED
+  ACCEPTED
+}
+
+enum CommercialOfferMcnTermStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
 }
 
 model User {
@@ -573,6 +615,7 @@ model EscrowLedgerEntry {
   taskId                String                @map("task_id") @db.Uuid
   fundingOrderId        String?               @unique @map("funding_order_id") @db.Uuid
   financialAdjustmentId String?               @unique @map("financial_adjustment_id") @db.Uuid
+  taskEscrowRefundId    String?               @unique @map("task_escrow_refund_id") @db.Uuid
   type                  EscrowLedgerEntryType
   amountMinor           BigInt                @map("amount_minor")
   currency              String                @db.Char(3)
@@ -581,6 +624,42 @@ model EscrowLedgerEntry {
 
   @@index([taskId, createdAt])
   @@map("escrow_ledger_entries")
+}
+
+model TaskEscrowRefund {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  taskId                  String                 @map("task_id") @db.Uuid
+  fundingOrderId          String                 @map("funding_order_id") @db.Uuid
+  payerOrganizationId     String                 @map("payer_organization_id") @db.Uuid
+  amountMinor             BigInt                 @map("amount_minor")
+  currency                String                 @db.Char(3)
+  provider                String
+  providerRefundReference String                 @unique @map("provider_refund_reference")
+  status                  TaskEscrowRefundStatus @default(PENDING)
+  version                 Int                    @default(1)
+  createdByUserId         String                 @map("created_by_user_id") @db.Uuid
+  completedAt             DateTime?              @map("completed_at") @db.Timestamptz(6)
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([taskId, fundingOrderId])
+  @@index([taskId, status, createdAt])
+  @@map("task_escrow_refunds")
+}
+
+model TaskEscrowRefundAttempt {
+  id                 String                        @id @default(uuid()) @db.Uuid
+  taskEscrowRefundId String                        @map("task_escrow_refund_id") @db.Uuid
+  idempotencyKey     String                        @unique @map("idempotency_key")
+  providerEventId    String?                       @unique @map("provider_event_id")
+  status             TaskEscrowRefundAttemptStatus
+  providerReference  String?                       @map("provider_reference")
+  failureCode        String?                       @map("failure_code")
+  payload            Json
+  occurredAt         DateTime                      @map("occurred_at") @db.Timestamptz(6)
+  createdAt          DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([taskEscrowRefundId, createdAt])
+  @@map("task_escrow_refund_attempts")
 }
 
 model Collaboration {
@@ -598,6 +677,24 @@ model Collaboration {
 
   @@index([campaignId])
   @@map("collaborations")
+}
+
+model CollaborationSelectionRelease {
+  id                         String                              @id @default(uuid()) @db.Uuid
+  collaborationId            String                              @unique @map("collaboration_id") @db.Uuid
+  applicationId              String                              @map("application_id") @db.Uuid
+  taskId                     String                              @map("task_id") @db.Uuid
+  commercialOfferId          String?                             @map("commercial_offer_id") @db.Uuid
+  reason                     CollaborationSelectionReleaseReason
+  collaborationVersionBefore Int                                 @map("collaboration_version_before")
+  applicationVersionBefore   Int                                 @map("application_version_before")
+  taskVersionBefore          Int                                 @map("task_version_before")
+  releasedByUserId           String?                             @map("released_by_user_id") @db.Uuid
+  releasedByWorker           Boolean                             @default(false) @map("released_by_worker")
+  releasedAt                 DateTime                            @default(now()) @map("released_at") @db.Timestamptz(6)
+
+  @@index([taskId, releasedAt])
+  @@map("collaboration_selection_releases")
 }
 
 model Submission {
@@ -741,6 +838,51 @@ model CommercialVersion {
 
   @@unique([commercialAgreementId, version])
   @@map("commercial_versions")
+}
+
+model CommercialOffer {
+  id              String                @id @default(uuid()) @db.Uuid
+  collaborationId String                @map("collaboration_id") @db.Uuid
+  parentOfferId   String?               @unique @map("parent_offer_id") @db.Uuid
+  sequence        Int
+  status          CommercialOfferStatus
+  commercialHash  String                @unique @map("commercial_hash")
+  requirementHash String                @map("requirement_hash")
+  snapshot        Json
+  expiresAt       DateTime              @map("expires_at") @db.Timestamptz(6)
+  version         Int                   @default(1)
+  createdByUserId String                @map("created_by_user_id") @db.Uuid
+  decidedAt       DateTime?             @map("decided_at") @db.Timestamptz(6)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([collaborationId, sequence])
+  @@index([collaborationId, status, createdAt])
+  @@map("commercial_offers")
+}
+
+model CommercialOfferMcnTerm {
+  id                          String                       @id @default(uuid()) @db.Uuid
+  commercialOfferId           String                       @map("commercial_offer_id") @db.Uuid
+  creatorManagementRelationId String                       @map("creator_management_relation_id") @db.Uuid
+  mcnOrganizationId           String                       @map("mcn_organization_id") @db.Uuid
+  type                        PriceItemType
+  calculationMode             CommercialCalculationMode    @map("calculation_mode")
+  calculationBaseAmountMinor  BigInt?                      @map("calculation_base_amount_minor")
+  rateBasisPoints             Int?                         @map("rate_basis_points")
+  amountMinor                 BigInt                       @map("amount_minor")
+  currency                    String                       @db.Char(3)
+  visibilityScope             PriceVisibilityScope         @map("visibility_scope")
+  earnedCondition             EarnedCondition              @map("earned_condition")
+  refundPolicy                RefundPolicy                 @map("refund_policy")
+  status                      CommercialOfferMcnTermStatus @default(PENDING)
+  version                     Int                          @default(1)
+  decidedAt                   DateTime?                    @map("decided_at") @db.Timestamptz(6)
+  decidedByUserId             String?                      @map("decided_by_user_id") @db.Uuid
+  createdAt                   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([commercialOfferId, type])
+  @@index([creatorManagementRelationId])
+  @@map("commercial_offer_mcn_terms")
 }
 
 model ChangeProposal {
@@ -1065,21 +1207,21 @@ model DisputePaymentStageRelease {
 }
 
 model DisputePaymentStageSettlementBlock {
-  id                            String               @id @default(uuid()) @db.Uuid
-  disputeId                     String               @map("dispute_id") @db.Uuid
-  paymentStageSettlementLineId  String               @unique @map("payment_stage_settlement_line_id") @db.Uuid
-  blockedFromStatus             SettlementLineStatus @map("blocked_from_status")
-  createdAt                     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                           String               @id @default(uuid()) @db.Uuid
+  disputeId                    String               @map("dispute_id") @db.Uuid
+  paymentStageSettlementLineId String               @unique @map("payment_stage_settlement_line_id") @db.Uuid
+  blockedFromStatus            SettlementLineStatus @map("blocked_from_status")
+  createdAt                    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([disputeId, createdAt])
   @@map("dispute_payment_stage_settlement_blocks")
 }
 
 model DisputePaymentStageSettlementRelease {
-  id                                        String   @id @default(uuid()) @db.Uuid
-  disputePaymentStageSettlementBlockId      String   @unique @map("dispute_payment_stage_settlement_block_id") @db.Uuid
-  arbitrationDecisionId                     String   @map("arbitration_decision_id") @db.Uuid
-  createdAt                                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                                   String   @id @default(uuid()) @db.Uuid
+  disputePaymentStageSettlementBlockId String   @unique @map("dispute_payment_stage_settlement_block_id") @db.Uuid
+  arbitrationDecisionId                String   @map("arbitration_decision_id") @db.Uuid
+  createdAt                            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("dispute_payment_stage_settlement_releases")
 }

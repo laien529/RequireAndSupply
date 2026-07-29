@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 15
+  version: 0.15.0
+  description: Explicit zero-money closure of a never-accepted commercial negotiation. A closed negotiation releases task capacity but never refunds, releases or adjusts escrow.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/decline:
+    post:
+      summary: Creator declines an initial merchant offer and atomically releases the unaccepted selection
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OfferExpectedVersions' } } } }
+      responses: { '201': { description: Rejected offer and released selection }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/close-expired-negotiation:
+    post:
+      summary: Platform fallback for an elapsed selection window, including a selected collaboration with no offer
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Append-only selection release }, '409': { $ref: '#/components/responses/ApiError' } }
+components:
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+    OfferId: { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ExpectedVersion: { type: object, required: [expectedVersion], properties: { expectedVersion: { type: integer, minimum: 1 } } }
+    OfferExpectedVersions: { type: object, required: [expectedCollaborationVersion, expectedOfferVersion], properties: { expectedCollaborationVersion: { type: integer, minimum: 1 }, expectedOfferVersion: { type: integer, minimum: 1 } } }
+  responses:
+    ApiError: { description: Stable application error }

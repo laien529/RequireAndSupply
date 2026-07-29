@@ -1,17 +1,9 @@
 import { Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
+import { DomainError } from '@creator-collab/shared';
 
 import { JwtAuthenticationGuard } from '../auth/authentication.guard.js';
-import {
-  idempotencyKey,
-  objectInput,
-  optionalString,
-  optionalUuid,
-  pathUuid,
-  requiredInteger,
-  requiredString,
-  requiredUuid,
-} from '../http/input.js';
+import { idempotencyKey, objectInput, pathUuid, requiredInteger, requiredString, requiredUuid } from '../http/input.js';
 import { organizationContext, requestActor } from '../http/request-actor.js';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard.js';
 import { PermissionGuard } from '../organizations/permission.guard.js';
@@ -31,17 +23,14 @@ export class CommercialController {
     @Headers('idempotency-key') key: string | undefined,
     @Req() req: Request,
   ) {
-    const input = objectInput(body);
-    return this.commercial.createPreview({
-      ...action(req, key),
-      collaborationId: pathUuid(collaborationId, 'collaborationId'),
-      expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER),
-      mcnRelationId: optionalUuid(input, 'mcnRelationId'),
-      mcnServiceFeeAmountMinor: optionalString(input, 'mcnServiceFeeAmountMinor', 30),
-      stageOneRateBasisPoints:
-        input.stageOneRateBasisPoints === undefined
-          ? undefined
-          : requiredInteger(input, 'stageOneRateBasisPoints', 1, 9999),
+    void collaborationId;
+    void body;
+    void key;
+    void req;
+    throw new DomainError({
+      code: 'COMMERCIAL_OFFER_REQUIRED',
+      title: 'Phase 14 起请使用有界 commercial-offers 报价接口',
+      status: 409,
     });
   }
 

@@ -18,14 +18,18 @@
 - Phase 11 is implemented: public HTTPS URL-only availability evidence with retryable workers and no OAuth/private-data access.
 - Phase 12 is implemented: projection-only, explainable marketplace task search and explicit-filter matching with no credit-metric input or automatic decisions.
 - Phase 13 is implemented: approved two-stage, linear, fully escrowed payment plans; immutable per-stage allocations, acceptance, recipient-isolated settlement attempts, dispute blocks, and stage-scoped unspent-escrow refunds.
+- Phase 14 is implemented: one bounded structured commercial offer/counteroffer, explicit direct-MCN confirmation, at most one commission plus one fixed service fee, and atomic final ledger/stage-allocation freezing only at creator acceptance.
+- Phase 15 is implemented: automatic/manual closure of never-accepted negotiations, append-only selection-release audit facts, and safe application/capacity recovery with no escrow movement.
+- Phase 16 is implemented: brand-only Task closure after all obligations are terminal, immutable original-funding-source refund instructions, bounded asynchronous dispatch, and signed callback-only `REFUND_DEBIT` posting.
+- Phase 17 is implemented: role-filtered, read-only funds-finality and dispute guidance for accepted collaborations; it creates no financial or workflow facts.
 
 ## Current phase
 
-Phase 13 — complete.
+Phase 17 — implemented; validation status is recorded in the Phase 17 handoff.
 
 ## Next verified work
 
-1. Phase 14 commercial negotiation and MCN expansion requires a new recorded product and funds decision before implementation.
+1. Record a separate product/funds decision before any accepted-collaboration cancellation, allocation refund, recipient replacement, clawback, mixed arbitration, or dispute override.
 
 ## Non-negotiable commercial rule
 
@@ -51,6 +55,9 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - Phase 11 migration `202607290015_phase11_public_url_verification` is deployed locally; its validation is recorded in the Phase 11 handoff.
 - Phase 12 migration `202607290016_phase12_search_projections` is deployed locally; its validation is recorded in the Phase 12 handoff.
 - Phase 13 migration `202607290017_phase13_staged_payments` is deployed locally. Full lint, typecheck, test (47 tests), build, Prisma validation, and diff checks passed. The sandbox lacks a `localhost` hosts mapping, so the test command was run with a temporary DNS-only shim outside the repository.
+- Phase 14 migration `202607290018_phase14_offers_multi_mcn` is deployed locally. Full lint, typecheck, test (49 tests), build, Prisma validation, and diff checks passed; see `docs/implementation/phase-14-handoff.md`.
+- Phase 15 migration `202607290019_phase15_negotiation_release` is deployed locally. Its detailed validation is recorded in `docs/implementation/phase-15-handoff.md`.
+- Phase 16 migration `202607290020_phase16_task_escrow_refunds` is deployed locally. Full workspace lint, typecheck, build, 54 tests, Prisma validation and diff checks passed. An authenticated runtime smoke created a fresh zero-obligation Task, funded it, closed it, and accepted the signed successful refund callback.
 
 ## Known limitations and risks
 
@@ -58,3 +65,6 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - Recipient clawbacks after a completed payout, partial reallocation to another beneficiary, and multi-stage arbitration remain intentionally deferred; see `docs/implementation/phase-7-handoff.md`.
 - Marketplace search is eventually consistent with the outbox projection; it intentionally has no creator-profile inference, recommendation, or credit-driven decisioning.
 - Phase 13 deliberately excludes additional stages, staged top-ups, stage reallocation, recipient clawbacks, and multi-stage arbitration; see `docs/implementation/phase-13.md`.
+- Phase 14 deliberately excludes any third/directly nested MCN, a second commission, free-form or repeated negotiation, tiered pricing, proportional automatic refunds and clawbacks; see `docs/implementation/phase-14.md`.
+- Phase 15 deliberately excludes reopening an old negotiation, automatic re-selection, and any accepted-collaboration cancellation or money movement; see `docs/implementation/phase-15.md`.
+- Phase 16 deliberately excludes accepted-collaboration cancellation, allocation refunds, completed-payout clawbacks, recipient replacement and dispute overrides; see `docs/implementation/phase-16.md`.

@@ -1,0 +1,87 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 14
+  version: 0.14.0
+  description: Bounded commercial offers. An unaccepted offer never allocates escrow or creates a settlement right.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/commercial-offers:
+    post:
+      summary: Merchant creates the one initial immutable offer
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateOffer' } } } }
+      responses: { '201': { description: Merchant-proposed offer }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}:
+    get:
+      summary: Get the immutable offer with role-filtered prices and direct-MCN confirmation evidence
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      responses: { '200': { description: Offer }, '403': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/counter:
+    post:
+      summary: Creator creates the sole structured counteroffer; free text and further rounds are unsupported
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CounterOffer' } } } }
+      responses: { '201': { description: Counteroffer }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/merchant-accept:
+    post:
+      summary: Merchant accepts the single creator counteroffer
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OfferExpectedVersions' } } } }
+      responses: { '201': { description: Merchant-accepted counteroffer }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/reject:
+    post:
+      summary: Merchant rejects the single counteroffer; negotiation ends
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OfferExpectedVersions' } } } }
+      responses: { '201': { description: Rejected offer } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/mcn-terms/{termId}/confirm:
+    post:
+      summary: The direct MCN confirms only its own frozen term; it cannot accept for the creator
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }, { $ref: '#/components/parameters/TermId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Confirmed MCN term }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/mcn-terms/{termId}/reject:
+    post:
+      summary: The direct MCN rejects only its own frozen term
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }, { $ref: '#/components/parameters/TermId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Rejected MCN term } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/accept:
+    post:
+      summary: Creator finally accepts an offer, atomically freezing offer, active relations, price items, allocations and optional two-stage splits
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptOffer' } } } }
+      responses: { '201': { description: Accepted and funded collaboration }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/commercial-offers/{offerId}/expire:
+    post:
+      summary: Platform records expiry after the frozen offer expiry timestamp
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/OfferId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Expired offer }, '409': { $ref: '#/components/responses/ApiError' } }
+components:
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+    OfferId: { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+    TermId: { name: termId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ExpectedVersion: { type: object, required: [expectedVersion], properties: { expectedVersion: { type: integer, minimum: 1 } } }
+    OfferExpectedVersions: { type: object, required: [expectedCollaborationVersion, expectedOfferVersion], properties: { expectedCollaborationVersion: { type: integer, minimum: 1 }, expectedOfferVersion: { type: integer, minimum: 1 } } }
+    McnTerm:
+      type: object
+      required: [relationId, type, calculationMode]
+      properties:
+        relationId: { type: string, format: uuid }
+        type: { type: string, enum: [MCN_COMMISSION, MCN_SERVICE_FEE] }
+        calculationMode: { type: string, enum: [FIXED, PERCENTAGE] }
+        amountMinor: { type: string, pattern: '^[1-9][0-9]*$' }
+        rateBasisPoints: { type: integer, minimum: 0, maximum: 10000 }
+    CreateOffer:
+      allOf: [{ $ref: '#/components/schemas/ExpectedVersion' }, { type: object, required: [expiresAt], properties: { creatorFeeAmountMinor: { type: string, pattern: '^[1-9][0-9]*$' }, mcnTerms: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/McnTerm' } }, expiresAt: { type: string, format: date-time }, stageOneRateBasisPoints: { type: integer, minimum: 1, maximum: 9999 } } }]
+    CounterOffer:
+      allOf: [{ $ref: '#/components/schemas/OfferExpectedVersions' }, { type: object, required: [acceptedCommercialHash, creatorFeeAmountMinor, expiresAt], properties: { acceptedCommercialHash: { type: string }, creatorFeeAmountMinor: { type: string, pattern: '^[1-9][0-9]*$' }, mcnTerms: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/McnTerm' } }, expiresAt: { type: string, format: date-time }, stageOneRateBasisPoints: { type: integer, minimum: 1, maximum: 9999 } } }]
+    AcceptOffer:
+      allOf: [{ $ref: '#/components/schemas/OfferExpectedVersions' }, { type: object, required: [acceptedCommercialHash, acceptedRequirementHash], properties: { acceptedCommercialHash: { type: string }, acceptedRequirementHash: { type: string } } }]
+  responses:
+    ApiError: { description: Stable application error }
