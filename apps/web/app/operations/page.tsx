@@ -3,6 +3,7 @@ const safeguards = [
   ['仲裁放行', '平台的放行动作会追加仲裁决定与释放记录，再将每行精确恢复为原来的 PENDING 或 FAILED。'],
   ['资金调整', '商家退款只从可用托管余额支付，同时追加 Financial Adjustment、REVERSAL PriceItem 和 REFUND_DEBIT。'],
   ['可审计运营', '争议案卷、全局交易检索和操作日志都读取不可变事实，敏感读取仅限平台组织。'],
+  ['异步恢复', 'Outbox 失败保留错误与退避时间；平台可在运营接口查看待处理、锁定和重试关注项。'],
 ];
 
 export default function OperationsPage() {

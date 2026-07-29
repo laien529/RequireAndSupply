@@ -15,6 +15,7 @@ import { OrganizationsModule } from './organizations/organizations.module.js';
 import { ParticipantsModule } from './participants/participants.module.js';
 import { PublicationsModule } from './publications/publications.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
+import { AsyncProductsModule } from './async-products/async-products.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { DisputesModule } from './disputes/disputes.module.js';
     SubmissionsModule,
     PublicationsModule,
     DisputesModule,
+    AsyncProductsModule,
   ],
   controllers: [HealthController],
   providers: [HealthService],

@@ -40,6 +40,10 @@ domain_events
 outbox_events
 processed_events
 operation_logs
+notifications
+user_inbox_entries
+campaign_progress_projections
+organization_credit_metrics
 ```
 
 ## Append-only
@@ -54,6 +58,9 @@ operation_logs
 - domain_events
 - operation_logs
 - processed_events
+
+`notifications` 与 `processed_events` 为追加式记录；收件箱已读状态、Campaign 进度和信用
+指标是可重建投影，绝不用于改写合作、资金、结算或争议事实。
 
 最终状态后不可修改核心字段：
 

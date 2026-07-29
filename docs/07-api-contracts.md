@@ -69,6 +69,11 @@ POST /admin/publications/:id/verify
 POST /collaborations/:id/accept-result
 POST /collaborations/:id/disputes
 POST /admin/settlements/:id/execute
+GET  /inbox
+POST /inbox/:id/read
+GET  /campaigns/:id/progress
+GET  /credit-metrics/me
+GET  /admin/operations/outbox
 ```
 
 ## 前端动作

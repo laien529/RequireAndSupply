@@ -12,14 +12,15 @@
 - Phase 5 is implemented: classified-new-requirement-only Change Proposals, creator decisions/expiry, escrow-gated atomic commercial changes, appended commercial versions/price items/allocations, and role-filtered commercial history.
 - Phase 6 is implemented: immutable publication evidence, objective platform checks, merchant and guarded 72-hour automatic acceptance, frozen multi-beneficiary settlements, independent payout attempts/retries, partial recovery, and MCN income reads.
 - Phase 7 is implemented: formal disputes/evidence, immutable arbitration decisions and merchant-refund adjustments, unfinished-line blocking/release, dispute guards for acceptance/payout workers, and platform operational case/transaction/audit reads.
+- Phase 8 is implemented: idempotent outbox projections, user inbox notifications, campaign progress, basic credit metrics, retry monitoring, and bounded worker recovery safeguards.
 
 ## Current phase
 
-Phase 7 — complete.
+Phase 8 — complete.
 
 ## Next verified work
 
-1. Start Phase 8 from commit `f28eb0f` (`codex/phase7-handoff`) using `docs/implementation/phase-7-handoff.md`; create a dedicated Phase 8 branch rather than using the Phase 0 default branch.
+1. Start the next approved product phase using `docs/implementation/phase-8-handoff.md` from this Phase 8 branch.
 
 ## Non-negotiable commercial rule
 

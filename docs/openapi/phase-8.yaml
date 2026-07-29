@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 8
+  version: 0.8.0
+  description: Idempotent outbox projections, user inbox, campaign progress, credit metrics, and platform retry monitoring.
+servers: [{ url: /api/v1 }]
+paths:
+  /inbox:
+    get:
+      summary: Current user's notification inbox projection
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: At most 100 newest inbox entries } }
+  /inbox/{entryId}/read:
+    post:
+      summary: Explicitly mark one inbox projection entry read
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/EntryId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [expectedVersion], properties: { expectedVersion: { type: integer, minimum: 1 } } } } } }
+      responses: { '200': { description: Read projection updated }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/progress:
+    get:
+      summary: Role-authorized campaign progress projection; can return projectionPending before the outbox is consumed
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/CampaignId' }]
+      responses: { '200': { description: Current projection } }
+  /credit-metrics/me:
+    get:
+      summary: Current organization basic credit metric projection
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Current projection } }
+  /admin/operations/outbox:
+    get:
+      summary: Platform-only bounded outbox retry and failure monitoring
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Pending, locked, retry-attention and latest failure summaries } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CampaignId: { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+    EntryId: { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    ApiError: { description: Stable application error }

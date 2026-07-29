@@ -83,6 +83,9 @@ V1 不使用 Event Sourcing。
 
 消费者必须基于 `eventId` 幂等。
 
+Phase 8 的消费者以 `(consumer_name, event_id)` 去重。Outbox 仅在全部投影成功后写入
+`published_at`；失败保留错误和退避重试时间，不能重写 Domain Event、资金账本或争议事实。
+
 ## MCN 商业能力的模块边界
 
 - `organizations`：管理 MCN 与达人之间的有效关系和默认收费规则。
