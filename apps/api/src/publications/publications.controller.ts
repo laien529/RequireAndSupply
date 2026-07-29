@@ -15,11 +15,39 @@ import { OrganizationContextGuard } from '../organizations/organization-context.
 import { PermissionGuard } from '../organizations/permission.guard.js';
 import { RequirePermissions } from '../organizations/permissions.decorator.js';
 import { PublicationsService } from './publications.service.js';
+import { PaymentStagesService } from './payment-stages.service.js';
 
 @Controller()
 @UseGuards(JwtAuthenticationGuard, OrganizationContextGuard, PermissionGuard)
 export class PublicationsController {
-  public constructor(private readonly publications: PublicationsService) {}
+  public constructor(private readonly publications: PublicationsService, private readonly paymentStages: PaymentStagesService) {}
+
+  @Get('collaborations/:collaborationId/payment-stages')
+  public paymentStageList(@Param('collaborationId') collaborationId: string, @Req() req: Request) {
+    return this.paymentStages.list({ collaborationId: pathUuid(collaborationId, 'collaborationId'), context: organizationContext(req) });
+  }
+
+  @Post('collaborations/:collaborationId/payment-stages/:paymentStageId/accept')
+  @RequirePermissions('campaign:participant:manage')
+  public acceptPaymentStage(@Param('collaborationId') collaborationId: string, @Param('paymentStageId') paymentStageId: string, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() req: Request) {
+    const input = objectInput(body);
+    return this.paymentStages.accept({ ...action(req, key), collaborationId: pathUuid(collaborationId, 'collaborationId'), paymentStageId: pathUuid(paymentStageId, 'paymentStageId'), expectedCollaborationVersion: requiredInteger(input, 'expectedCollaborationVersion', 1, Number.MAX_SAFE_INTEGER), expectedStageVersion: requiredInteger(input, 'expectedStageVersion', 1, Number.MAX_SAFE_INTEGER) });
+  }
+
+  @Post('admin/collaborations/:collaborationId/payment-stages/:paymentStageId/auto-accept')
+  @RequirePermissions('organization:manage')
+  public autoAcceptPaymentStage(@Param('collaborationId') collaborationId: string, @Param('paymentStageId') paymentStageId: string, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() req: Request) {
+    const input = objectInput(body);
+    return this.paymentStages.autoAccept({ ...action(req, key), collaborationId: pathUuid(collaborationId, 'collaborationId'), paymentStageId: pathUuid(paymentStageId, 'paymentStageId'), expectedCollaborationVersion: requiredInteger(input, 'expectedCollaborationVersion', 1, Number.MAX_SAFE_INTEGER), expectedStageVersion: requiredInteger(input, 'expectedStageVersion', 1, Number.MAX_SAFE_INTEGER) });
+  }
+
+  @Post('admin/payment-stage-settlement-lines/:lineId/execute')
+  @RequirePermissions('organization:manage')
+  public executePaymentStageLine(@Param('lineId') lineId: string, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() req: Request) {
+    const input = objectInput(body);
+    if (input.simulateFailure !== undefined && typeof input.simulateFailure !== 'boolean') throw validation('simulateFailure 无效');
+    return this.paymentStages.executeLine({ ...action(req, key), lineId: pathUuid(lineId, 'lineId'), expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER), simulateFailure: input.simulateFailure === true });
+  }
 
   @Post('collaborations/:collaborationId/publications')
   @RequirePermissions('marketplace:apply')

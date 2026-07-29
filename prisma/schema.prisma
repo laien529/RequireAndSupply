@@ -279,6 +279,22 @@ enum FundAllocationType {
   PLATFORM_FEE
 }
 
+// Phase 13 deliberately supports only the two approved, linear delivery gates.
+// It is not a generic workflow or payment-plan vocabulary.
+enum PaymentStageType {
+  CONTENT_APPROVED
+  RESULT_ACCEPTED
+}
+
+enum PaymentStageStatus {
+  PENDING
+  AWAITING_ACCEPTANCE
+  SETTLING
+  SETTLED
+  PARTIALLY_SETTLED
+  BLOCKED
+}
+
 enum ChangeProposalStatus {
   PROPOSED
   ACCEPTED_PENDING_FUNDING
@@ -784,6 +800,36 @@ model FundAllocation {
   @@map("fund_allocations")
 }
 
+model PaymentStage {
+  id                  String             @id @default(uuid()) @db.Uuid
+  collaborationId     String             @map("collaboration_id") @db.Uuid
+  commercialVersionId String             @map("commercial_version_id") @db.Uuid
+  sequence            Int
+  type                PaymentStageType
+  rateBasisPoints     Int                @map("rate_basis_points")
+  status              PaymentStageStatus @default(PENDING)
+  triggeredAt         DateTime?          @map("triggered_at") @db.Timestamptz(6)
+  acceptedAt          DateTime?          @map("accepted_at") @db.Timestamptz(6)
+  version             Int                @default(1)
+  snapshot            Json
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([collaborationId, sequence])
+  @@index([status, triggeredAt])
+  @@map("payment_stages")
+}
+
+model PaymentStageAllocation {
+  id               String   @id @default(uuid()) @db.Uuid
+  paymentStageId   String   @map("payment_stage_id") @db.Uuid
+  fundAllocationId String   @map("fund_allocation_id") @db.Uuid
+  amountMinor      BigInt   @map("amount_minor")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([paymentStageId, fundAllocationId])
+  @@map("payment_stage_allocations")
+}
+
 model Publication {
   id                String                  @id @default(uuid()) @db.Uuid
   collaborationId   String                  @map("collaboration_id") @db.Uuid
@@ -889,6 +935,49 @@ model SettlementAttempt {
   @@map("settlement_attempts")
 }
 
+model PaymentStageSettlement {
+  id             String           @id @default(uuid()) @db.Uuid
+  paymentStageId String           @unique @map("payment_stage_id") @db.Uuid
+  status         SettlementStatus @default(PENDING)
+  snapshot       Json
+  acceptedAt     DateTime         @map("accepted_at") @db.Timestamptz(6)
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("payment_stage_settlements")
+}
+
+model PaymentStageSettlementLine {
+  id                        String               @id @default(uuid()) @db.Uuid
+  paymentStageSettlementId  String               @map("payment_stage_settlement_id") @db.Uuid
+  beneficiaryOrganizationId String               @map("beneficiary_organization_id") @db.Uuid
+  type                      SettlementLineType
+  amountMinor               BigInt               @map("amount_minor")
+  currency                  String               @db.Char(3)
+  status                    SettlementLineStatus @default(PENDING)
+  snapshot                  Json
+  version                   Int                  @default(1)
+  createdAt                 DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([paymentStageSettlementId, beneficiaryOrganizationId, currency])
+  @@index([paymentStageSettlementId, status])
+  @@map("payment_stage_settlement_lines")
+}
+
+model PaymentStageSettlementAttempt {
+  id                           String                  @id @default(uuid()) @db.Uuid
+  paymentStageSettlementLineId String                  @map("payment_stage_settlement_line_id") @db.Uuid
+  idempotencyKey               String                  @unique @map("idempotency_key")
+  status                       SettlementAttemptStatus
+  providerReference            String?                 @unique @map("provider_reference")
+  failureCode                  String?                 @map("failure_code")
+  createdAt                    DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([paymentStageSettlementLineId, createdAt])
+  @@map("payment_stage_settlement_attempts")
+}
+
 // A dispute has one terminal decision. Its statement and supplied evidence are
 // historical records; resolving it changes only the aggregate lifecycle fields.
 model Dispute {
@@ -955,6 +1044,46 @@ model DisputeSettlementRelease {
   @@map("dispute_settlement_releases")
 }
 
+model DisputePaymentStageBlock {
+  id                String             @id @default(uuid()) @db.Uuid
+  disputeId         String             @map("dispute_id") @db.Uuid
+  paymentStageId    String             @unique @map("payment_stage_id") @db.Uuid
+  blockedFromStatus PaymentStageStatus @map("blocked_from_status")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_payment_stage_blocks")
+}
+
+model DisputePaymentStageRelease {
+  id                         String   @id @default(uuid()) @db.Uuid
+  disputePaymentStageBlockId String   @unique @map("dispute_payment_stage_block_id") @db.Uuid
+  arbitrationDecisionId      String   @map("arbitration_decision_id") @db.Uuid
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("dispute_payment_stage_releases")
+}
+
+model DisputePaymentStageSettlementBlock {
+  id                            String               @id @default(uuid()) @db.Uuid
+  disputeId                     String               @map("dispute_id") @db.Uuid
+  paymentStageSettlementLineId  String               @unique @map("payment_stage_settlement_line_id") @db.Uuid
+  blockedFromStatus             SettlementLineStatus @map("blocked_from_status")
+  createdAt                     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_payment_stage_settlement_blocks")
+}
+
+model DisputePaymentStageSettlementRelease {
+  id                                        String   @id @default(uuid()) @db.Uuid
+  disputePaymentStageSettlementBlockId      String   @unique @map("dispute_payment_stage_settlement_block_id") @db.Uuid
+  arbitrationDecisionId                     String   @map("arbitration_decision_id") @db.Uuid
+  createdAt                                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("dispute_payment_stage_settlement_releases")
+}
+
 // Financial corrections are explicit movements, never edits of frozen PriceItems
 // or FundAllocations. Amounts are always positive minor units; payer/beneficiary
 // establish direction without relying on a sign convention.
@@ -969,6 +1098,7 @@ model FinancialAdjustment {
   beneficiaryOrganizationId String                  @map("beneficiary_organization_id") @db.Uuid
   amountMinor               BigInt                  @map("amount_minor")
   currency                  String                  @db.Char(3)
+  paymentStageId            String?                 @map("payment_stage_id") @db.Uuid
   createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([disputeId, createdAt])

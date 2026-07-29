@@ -13,6 +13,7 @@ import {
 } from '../organizations/organizations.service.js';
 import { calculateMcnCommission, type PreviewPrice } from './price.policy.js';
 import { assertEscrowAvailable, assertMcnRelationActiveEffective } from './commercial.policy.js';
+import { splitStageAmount } from '../publications/payment-stages.policy.js';
 
 type PriceType = PreviewPrice['type'];
 interface CollaborationRow extends QueryResultRow {
@@ -90,6 +91,7 @@ export interface CommercialPreviewDto {
   creatorReceivable: MoneyDto;
   mcnReceivable: MoneyDto | null;
   priceItems: PriceItemDto[];
+  paymentStages: PaymentStagePreviewDto[] | null;
 }
 export interface AcceptanceDto {
   collaborationId: string;
@@ -103,6 +105,11 @@ export interface AcceptanceDto {
 interface MoneyDto {
   amountMinor: string;
   currency: string;
+}
+interface PaymentStagePreviewDto {
+  sequence: 1 | 2;
+  type: 'CONTENT_APPROVED' | 'RESULT_ACCEPTED';
+  rateBasisPoints: number;
 }
 interface PriceItemDto {
   id?: string;
@@ -133,6 +140,7 @@ export class CommercialService {
       expectedVersion: number;
       mcnRelationId?: string;
       mcnServiceFeeAmountMinor?: string;
+      stageOneRateBasisPoints?: number;
     },
   ): Promise<CommercialPreviewDto> {
     const scope = `commercial.preview:${input.collaborationId}`;
@@ -141,6 +149,7 @@ export class CommercialService {
       expectedVersion: input.expectedVersion,
       mcnRelationId: input.mcnRelationId ?? null,
       mcnServiceFeeAmountMinor: input.mcnServiceFeeAmountMinor ?? null,
+      stageOneRateBasisPoints: input.stageOneRateBasisPoints ?? null,
     });
     return this.database.transaction(async (tx) => {
       const replay = await readIdempotency<CommercialPreviewDto>(
@@ -166,6 +175,7 @@ export class CommercialService {
         collaboration,
         relation,
         prices,
+        stagesFor(input.stageOneRateBasisPoints),
       );
       await tx.query(
         `UPDATE collaborations SET mcn_relation_id = $2, version = version + 1 WHERE id = $1`,
@@ -190,6 +200,7 @@ export class CommercialService {
           commercialVersionId: version.id,
           commercialHash: version.hash,
           mcnRelationId: relation?.id ?? null,
+          stageOneRateBasisPoints: input.stageOneRateBasisPoints ?? null,
         },
         scope,
         requestHash,
@@ -296,7 +307,8 @@ export class CommercialService {
         actualRequirementHash,
         collaboration.task_id,
       );
-      await insertFundAllocations(tx, collaboration.id, prices);
+      const allocations = await insertFundAllocations(tx, collaboration.id, prices);
+      await insertPaymentStages(tx, collaboration.id, version, allocations);
       await tx.query(
         `UPDATE collaborations SET status = 'IN_PROGRESS', version = version + 1 WHERE id = $1`,
         [collaboration.id],
@@ -378,6 +390,7 @@ async function createCommercialVersion(
   collaboration: CollaborationRow,
   relation: RelationRow | null,
   prices: PriceItemDto[],
+  paymentStages: PaymentStagePreviewDto[] | null,
 ): Promise<VersionRow> {
   const numberResult = await tx.query<{ next_version: number } & QueryResultRow>(
     'SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM commercial_versions WHERE commercial_agreement_id = $1',
@@ -405,6 +418,7 @@ async function createCommercialVersion(
         }
       : null,
     priceItems: prices.map((item) => ({ ...item })),
+    paymentStages,
   };
   const hash = sha256(snapshot);
   const inserted = await tx.query<VersionRow>(
@@ -595,7 +609,8 @@ async function insertFundAllocations(
   tx: SqlExecutor,
   collaborationId: string,
   prices: PriceItemDto[],
-): Promise<void> {
+): Promise<Array<{ id: string; amountMinor: string }>> {
+  const allocations: Array<{ id: string; amountMinor: string }> = [];
   for (const item of prices) {
     if (!item.id)
       throw new DomainError({
@@ -604,10 +619,11 @@ async function insertFundAllocations(
         status: 500,
       });
     const type = item.type === 'BASE' ? 'CREATOR_EARNING' : item.type;
+    const allocationId = randomUUID();
     await tx.query(
       `INSERT INTO fund_allocations (id, collaboration_id, price_item_id, beneficiary_organization_id, type, amount_minor, currency) VALUES ($1,$2,$3,$4,$5::"FundAllocationType",$6::BIGINT,$7)`,
       [
-        randomUUID(),
+        allocationId,
         collaborationId,
         item.id,
         item.beneficiaryOrganizationId,
@@ -616,6 +632,66 @@ async function insertFundAllocations(
         item.currency,
       ],
     );
+    allocations.push({ id: allocationId, amountMinor: item.amountMinor });
+  }
+  return allocations;
+}
+
+function stagesFor(stageOneRateBasisPoints: number | undefined): PaymentStagePreviewDto[] | null {
+  if (stageOneRateBasisPoints === undefined) return null;
+  return [
+    { sequence: 1, type: 'CONTENT_APPROVED', rateBasisPoints: stageOneRateBasisPoints },
+    { sequence: 2, type: 'RESULT_ACCEPTED', rateBasisPoints: 10_000 - stageOneRateBasisPoints },
+  ];
+}
+
+function stagesFromSnapshot(snapshot: unknown): PaymentStagePreviewDto[] | null {
+  if (!snapshot || typeof snapshot !== 'object') return null;
+  const value = (snapshot as { paymentStages?: unknown }).paymentStages;
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const stages = value.map((stage) => {
+    if (!stage || typeof stage !== 'object') return null;
+    const row = stage as { sequence?: unknown; type?: unknown; rateBasisPoints?: unknown };
+    if ((row.sequence !== 1 && row.sequence !== 2) ||
+        (row.type !== 'CONTENT_APPROVED' && row.type !== 'RESULT_ACCEPTED') ||
+        typeof row.rateBasisPoints !== 'number' || !Number.isInteger(row.rateBasisPoints) ||
+        row.rateBasisPoints < 1 || row.rateBasisPoints > 9999) return null;
+    return { sequence: row.sequence, type: row.type, rateBasisPoints: row.rateBasisPoints } as PaymentStagePreviewDto;
+  });
+  if (stages.some((stage) => stage === null) || stages[0]?.sequence !== 1 || stages[1]?.sequence !== 2 ||
+      stages[0]?.type !== 'CONTENT_APPROVED' || stages[1]?.type !== 'RESULT_ACCEPTED' ||
+      stages[0].rateBasisPoints + stages[1].rateBasisPoints !== 10_000) return null;
+  return stages as PaymentStagePreviewDto[];
+}
+
+async function insertPaymentStages(
+  tx: SqlExecutor,
+  collaborationId: string,
+  version: VersionRow,
+  allocations: Array<{ id: string; amountMinor: string }>,
+): Promise<void> {
+  const stages = stagesFromSnapshot(version.snapshot);
+  if (!stages) return;
+  const firstStage = stages[0];
+  if (!firstStage) throw new DomainError({ code: 'PAYMENT_STAGE_PLAN_INVALID', title: '付款阶段计划无效', status: 500 });
+  for (const stage of stages) {
+    const stageId = randomUUID();
+    await tx.query(
+      `INSERT INTO payment_stages (id, collaboration_id, commercial_version_id, sequence, type, rate_basis_points, snapshot)
+       VALUES ($1,$2,$3,$4,$5::"PaymentStageType",$6,$7::jsonb)`,
+      [stageId, collaborationId, version.id, stage.sequence, stage.type, stage.rateBasisPoints,
+        JSON.stringify({ schemaVersion: 1, commercialVersionId: version.id, commercialHash: version.hash, ...stage })],
+    );
+    for (const allocation of allocations) {
+      const total = BigInt(allocation.amountMinor);
+      const [first, second] = splitStageAmount(total, firstStage.rateBasisPoints);
+      const amount = stage.sequence === 1 ? first : second;
+      await tx.query(
+        `INSERT INTO payment_stage_allocations (id, payment_stage_id, fund_allocation_id, amount_minor)
+         VALUES ($1,$2,$3,$4::bigint)`,
+        [randomUUID(), stageId, allocation.id, amount.toString()],
+      );
+    }
   }
 }
 function previewDto(
@@ -635,6 +711,7 @@ function previewDto(
     requirementHash: requirement,
     ...amounts,
     priceItems: visiblePriceItems(collaboration, prices, context),
+    paymentStages: stagesFromSnapshot(version.snapshot),
   };
 }
 function visiblePriceItems(

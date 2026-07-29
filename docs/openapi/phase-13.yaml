@@ -1,0 +1,46 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 13
+  version: 0.13.0
+  description: Two linear, fully escrowed payment stages. Every amount is an integer minor-unit string and each action is idempotent.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/commercial-preview:
+    post:
+      summary: Create a commercial preview; stageOneRateBasisPoints opts into the approved two-stage plan
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [expectedVersion, stageOneRateBasisPoints], properties: { expectedVersion: { type: integer, minimum: 1 }, stageOneRateBasisPoints: { type: integer, minimum: 1, maximum: 9999 } } } } } }
+      responses: { '201': { description: Frozen preview includes CONTENT_APPROVED and RESULT_ACCEPTED plan }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/payment-stages:
+    get:
+      summary: Read the frozen stage plan and current acceptance/settlement state
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/CollaborationId' }]
+      responses: { '200': { description: Role-authorized stage list } }
+  /collaborations/{collaborationId}/payment-stages/{paymentStageId}/accept:
+    post:
+      summary: Merchant accepts one triggered stage and creates its immutable settlement snapshot
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/PaymentStageId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StageExpectedVersions' } } } }
+      responses: { '201': { description: Per-beneficiary stage lines created }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/collaborations/{collaborationId}/payment-stages/{paymentStageId}/auto-accept:
+    post:
+      summary: Platform-only 72-hour automatic acceptance; an OPEN dispute blocks it
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }, { $ref: '#/components/parameters/PaymentStageId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StageExpectedVersions' } } } }
+      responses: { '201': { description: Stage settlement created only when due }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/payment-stage-settlement-lines/{lineId}/execute:
+    post:
+      summary: Execute or retry one recipient line; successful lines are never replayed
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { name: lineId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [expectedVersion], properties: { expectedVersion: { type: integer, minimum: 1 }, simulateFailure: { type: boolean } } } } } }
+      responses: { '201': { description: Append-only attempt recorded }, '409': { $ref: '#/components/responses/ApiError' } }
+components:
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+    PaymentStageId: { name: paymentStageId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    StageExpectedVersions: { type: object, required: [expectedCollaborationVersion, expectedStageVersion], properties: { expectedCollaborationVersion: { type: integer, minimum: 1 }, expectedStageVersion: { type: integer, minimum: 1 } } }
+  responses:
+    ApiError: { description: Stable application error }

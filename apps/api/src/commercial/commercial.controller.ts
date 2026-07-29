@@ -38,6 +38,10 @@ export class CommercialController {
       expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER),
       mcnRelationId: optionalUuid(input, 'mcnRelationId'),
       mcnServiceFeeAmountMinor: optionalString(input, 'mcnServiceFeeAmountMinor', 30),
+      stageOneRateBasisPoints:
+        input.stageOneRateBasisPoints === undefined
+          ? undefined
+          : requiredInteger(input, 'stageOneRateBasisPoints', 1, 9999),
     });
   }
 

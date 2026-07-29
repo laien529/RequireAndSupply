@@ -69,6 +69,10 @@ POST /admin/publications/:id/verify
 POST /collaborations/:id/accept-result
 POST /collaborations/:id/disputes
 POST /admin/settlements/:id/execute
+GET  /collaborations/:id/payment-stages
+POST /collaborations/:id/payment-stages/:stageId/accept
+POST /admin/collaborations/:id/payment-stages/:stageId/auto-accept
+POST /admin/payment-stage-settlement-lines/:lineId/execute
 GET  /inbox
 POST /inbox/:id/read
 GET  /campaigns/:id/progress

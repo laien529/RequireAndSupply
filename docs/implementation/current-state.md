@@ -17,14 +17,15 @@
 - Phase 10 is implemented: user-owned notification preferences plus durable, independently retryable email/push delivery attempts.
 - Phase 11 is implemented: public HTTPS URL-only availability evidence with retryable workers and no OAuth/private-data access.
 - Phase 12 is implemented: projection-only, explainable marketplace task search and explicit-filter matching with no credit-metric input or automatic decisions.
+- Phase 13 is implemented: approved two-stage, linear, fully escrowed payment plans; immutable per-stage allocations, acceptance, recipient-isolated settlement attempts, dispute blocks, and stage-scoped unspent-escrow refunds.
 
 ## Current phase
 
-Phase 12 — complete.
+Phase 13 — complete.
 
 ## Next verified work
 
-1. Phase 13 multi-stage payments requires a new recorded product and funds decision before implementation.
+1. Phase 14 commercial negotiation and MCN expansion requires a new recorded product and funds decision before implementation.
 
 ## Non-negotiable commercial rule
 
@@ -49,9 +50,11 @@ At collaboration acceptance, an MCN relation referenced by the commercial previe
 - Phase 10 adds migration `202607290014_phase10_notification_delivery_preferences`; its local deployment and full quality-gate result are recorded in the Phase 10 handoff.
 - Phase 11 migration `202607290015_phase11_public_url_verification` is deployed locally; its validation is recorded in the Phase 11 handoff.
 - Phase 12 migration `202607290016_phase12_search_projections` is deployed locally; its validation is recorded in the Phase 12 handoff.
+- Phase 13 migration `202607290017_phase13_staged_payments` is deployed locally. Full lint, typecheck, test (47 tests), build, Prisma validation, and diff checks passed. The sandbox lacks a `localhost` hosts mapping, so the test command was run with a temporary DNS-only shim outside the repository.
 
 ## Known limitations and risks
 
 - JWT issuance/identity-provider integration is intentionally deferred; Phase 1 verifies HS256 tokens for already-provisioned active users.
 - Recipient clawbacks after a completed payout, partial reallocation to another beneficiary, and multi-stage arbitration remain intentionally deferred; see `docs/implementation/phase-7-handoff.md`.
 - Marketplace search is eventually consistent with the outbox projection; it intentionally has no creator-profile inference, recommendation, or credit-driven decisioning.
+- Phase 13 deliberately excludes additional stages, staged top-ups, stage reallocation, recipient clawbacks, and multi-stage arbitration; see `docs/implementation/phase-13.md`.

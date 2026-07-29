@@ -263,6 +263,13 @@ export class PublicationsService {
         `UPDATE collaborations SET status = $2::"CollaborationStatus", version = version + 1 WHERE id = $1`,
         [collaboration.id, input.passed ? 'AWAITING_ACCEPTANCE' : 'APPROVED_TO_PUBLISH'],
       );
+      if (input.passed) {
+        await tx.query(
+          `UPDATE payment_stages SET triggered_at = CURRENT_TIMESTAMP, version = version + 1
+           WHERE collaboration_id = $1 AND type = 'RESULT_ACCEPTED' AND status = 'PENDING'`,
+          [collaboration.id],
+        );
+      }
       const result = required(updated.rows[0], 'PUBLICATION_VERIFY_FAILED');
       const response = publicationDto(result);
       await event(
@@ -316,6 +323,12 @@ export class PublicationsService {
       assertExpectedVersion(collaboration.version, input.expectedVersion);
       assertAcceptanceState(collaboration.status);
       await assertNoOpenDispute(tx, collaboration.id);
+      const staged = await tx.query<QueryResultRow>(
+        `SELECT id FROM payment_stages WHERE collaboration_id = $1 FOR KEY SHARE`,
+        [collaboration.id],
+      );
+      if (staged.rows[0])
+        throw conflict('PAYMENT_STAGE_ACCEPTANCE_REQUIRED', '多阶段合作必须验收对应付款阶段');
       const publication = await latestVerifiedPublicationForUpdate(tx, collaboration.id);
       if (mode === 'automatic') assertAutoAcceptanceDue(publication.verified_at, new Date());
       const settlement = await createSettlement(

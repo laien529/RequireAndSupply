@@ -371,6 +371,7 @@ async function makeProposalEffective(
   proposal: ProposalRow,
   collaboration: CollaborationRow,
 ): Promise<ProposalRow> {
+  const finalStage = await finalUnacceptedPaymentStage(tx, collaboration.id);
   const previous = await currentCommercialVersionForUpdate(tx, collaboration.id);
   const previousPrices = await pricesForVersion(tx, previous.id);
   const extras = additionalPrices(proposal, collaboration, previousPrices);
@@ -412,10 +413,15 @@ async function makeProposalEffective(
       ],
     );
     const saved = required(item.rows[0], 'PRICE_ITEM_CREATE_FAILED');
+    const allocationId = randomUUID();
     await tx.query(
       `INSERT INTO fund_allocations (id, collaboration_id, price_item_id, beneficiary_organization_id, type, amount_minor, currency)
        VALUES ($1,$2,$3,$4,$5::"FundAllocationType",$6::bigint,$7)`,
-      [randomUUID(), collaboration.id, saved.id, saved.beneficiary_organization_id, saved.type === 'MCN_SERVICE_FEE' ? 'MCN_SERVICE_FEE' : 'EXTRA', saved.amount_minor, saved.currency],
+      [allocationId, collaboration.id, saved.id, saved.beneficiary_organization_id, saved.type === 'MCN_SERVICE_FEE' ? 'MCN_SERVICE_FEE' : 'EXTRA', saved.amount_minor, saved.currency],
+    );
+    if (finalStage) await tx.query(
+      `INSERT INTO payment_stage_allocations (id,payment_stage_id,fund_allocation_id,amount_minor) VALUES ($1,$2,$3,$4::bigint)`,
+      [randomUUID(), finalStage, allocationId, saved.amount_minor],
     );
   }
   await tx.query(`UPDATE collaborations SET version = version + 1 WHERE id = $1`, [collaboration.id]);
@@ -429,6 +435,18 @@ async function makeProposalEffective(
     [proposal.id, version.id],
   );
   return required(result.rows[0], 'CHANGE_PROPOSAL_EFFECTIVE_FAILED');
+}
+
+async function finalUnacceptedPaymentStage(tx: SqlExecutor, collaborationId: string): Promise<string | null> {
+  const stages = await tx.query<{ id: string; status: string; sequence: number } & QueryResultRow>(
+    `SELECT id,status::text,sequence FROM payment_stages WHERE collaboration_id=$1 ORDER BY sequence FOR UPDATE`,
+    [collaborationId],
+  );
+  if (!stages.rows.length) return null;
+  const first = stages.rows[0]; const final = stages.rows[1];
+  if (!first || !final || final.sequence !== 2 || !['PENDING','AWAITING_ACCEPTANCE'].includes(final.status) || ['SETTLED','PARTIALLY_SETTLED','BLOCKED'].includes(first.status))
+    throw conflict('PAYMENT_STAGE_CHANGE_NOT_ALLOWED', '多阶段合作只能向尚未验收的最后阶段追加商业变更');
+  return final.id;
 }
 
 function additionalPrices(proposal: ProposalRow, collaboration: CollaborationRow, prior: PriceRow[]): Array<Omit<PriceItemDto, 'id'>> {

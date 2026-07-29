@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { DomainError } from '@creator-collab/shared';
 
 import { JwtAuthenticationGuard } from '../auth/authentication.guard.js';
-import { idempotencyKey, objectInput, optionalString, pathUuid, requiredInteger, requiredString, requiredUuid } from '../http/input.js';
+import { idempotencyKey, objectInput, optionalString, optionalUuid, pathUuid, requiredInteger, requiredString, requiredUuid } from '../http/input.js';
 import { organizationContext, requestActor } from '../http/request-actor.js';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard.js';
 import { PermissionGuard } from '../organizations/permission.guard.js';
@@ -46,7 +46,7 @@ export class DisputesController {
   public refund(@Param('disputeId') disputeId: string, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() req: Request) {
     const input = objectInput(body); const facts = input.facts; const amountMinor = requiredString(input, 'amountMinor', 30);
     if (!/^[1-9][0-9]*$/.test(amountMinor) || !isObject(facts)) throw validation('amountMinor 或 facts 无效');
-    return this.disputes.awardMerchantRefund({ ...action(req, key), disputeId: pathUuid(disputeId, 'disputeId'), expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER), sourcePriceItemId: requiredUuid(input, 'sourcePriceItemId'), amountMinor, rationale: requiredString(input, 'rationale', 4000), facts });
+    return this.disputes.awardMerchantRefund({ ...action(req, key), disputeId: pathUuid(disputeId, 'disputeId'), expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER), sourcePriceItemId: requiredUuid(input, 'sourcePriceItemId'), paymentStageId: optionalUuid(input, 'paymentStageId'), amountMinor, rationale: requiredString(input, 'rationale', 4000), facts });
   }
 
   @Get('disputes/:disputeId')

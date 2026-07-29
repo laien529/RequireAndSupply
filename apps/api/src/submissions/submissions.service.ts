@@ -447,6 +447,14 @@ export class SubmissionsService {
         [collaboration.id],
       );
       assertPublicationApprovable(collaboration.status, critical.rows.length);
+      // A Phase 13 first-stage acceptance is deliberately separate from the
+      // publication state: content can be paid after approval while the
+      // Collaboration continues toward objective publication verification.
+      await tx.query(
+        `UPDATE payment_stages SET status = 'AWAITING_ACCEPTANCE', triggered_at = CURRENT_TIMESTAMP, version = version + 1
+         WHERE collaboration_id = $1 AND type = 'CONTENT_APPROVED' AND status = 'PENDING'`,
+        [collaboration.id],
+      );
       await tx.query(
         `UPDATE collaborations SET status = 'APPROVED_TO_PUBLISH', version = version + 1 WHERE id = $1`,
         [collaboration.id],
