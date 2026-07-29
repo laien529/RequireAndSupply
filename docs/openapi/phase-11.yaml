@@ -1,0 +1,37 @@
+openapi: 3.1.0
+info:
+  {
+    title: Creator Collaboration Platform — Phase 11,
+    version: 0.11.0,
+    description: Retryable public HTTPS URL availability evidence; no OAuth,
+    private-data access,
+    or automatic publication approval.,
+  }
+servers: [{ url: /api/v1 }]
+paths:
+  /publications/{publicationId}/url-checks:
+    get:
+      summary: Collaboration participant reads append-only public URL check evidence
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/PublicationId' },
+        ]
+      responses:
+        {
+          '200':
+            { description: Availability, final URL, timestamp, HTTP status, and failure evidence },
+        }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId:
+      {
+        name: X-Organization-Id,
+        in: header,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    PublicationId:
+      { name: publicationId, in: path, required: true, schema: { type: string, format: uuid } }

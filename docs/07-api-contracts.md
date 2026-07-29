@@ -77,6 +77,7 @@ GET  /admin/operations/outbox
 POST /admin/operations/outbox/:eventId/retry
 GET  /notification-preferences
 POST /notification-preferences
+GET  /publications/:publicationId/url-checks
 ```
 
 ## 前端动作

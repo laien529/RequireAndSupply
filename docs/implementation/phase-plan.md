@@ -97,3 +97,9 @@ never authority to introduce deferred architecture early.
 3. Bounded retry/lease recovery isolated from the business outbox and its immutable payload.
 4. Delivery observability, migration, OpenAPI, and failure/validation tests.
 5. No changes to business facts, funds, disputes, settlement, or outbox delivery semantics.
+
+## Phase 11 — public URL verification
+
+1. Validate only creator-submitted public HTTPS URLs; no OAuth, private data, or platform scraping.
+2. Append-only availability evidence and durable bounded retry jobs.
+3. Preserve existing explicit platform verification as the only publication state transition.

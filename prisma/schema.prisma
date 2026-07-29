@@ -783,18 +783,51 @@ model FundAllocation {
 }
 
 model Publication {
-  id                String            @id @default(uuid()) @db.Uuid
-  collaborationId   String            @map("collaboration_id") @db.Uuid
-  submittedByUserId String            @map("submitted_by_user_id") @db.Uuid
-  publicationUrl    String            @map("publication_url")
+  id                String                  @id @default(uuid()) @db.Uuid
+  collaborationId   String                  @map("collaboration_id") @db.Uuid
+  submittedByUserId String                  @map("submitted_by_user_id") @db.Uuid
+  publicationUrl    String                  @map("publication_url")
   evidence          Json
-  status            PublicationStatus @default(SUBMITTED)
-  version           Int               @default(1)
-  verifiedAt        DateTime?         @map("verified_at") @db.Timestamptz(6)
-  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  status            PublicationStatus       @default(SUBMITTED)
+  version           Int                     @default(1)
+  verifiedAt        DateTime?               @map("verified_at") @db.Timestamptz(6)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  urlCheckJob       PublicationUrlCheckJob?
+  urlChecks         PublicationUrlCheck[]
 
   @@index([collaborationId, createdAt])
   @@map("publications")
+}
+
+model PublicationUrlCheckJob {
+  id            String      @id @default(uuid()) @db.Uuid
+  publicationId String      @unique @map("publication_id") @db.Uuid
+  status        String      @default("PENDING")
+  attempts      Int         @default(0)
+  availableAt   DateTime    @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedAt      DateTime?   @map("locked_at") @db.Timestamptz(6)
+  lockedBy      String?     @map("locked_by")
+  version       Int         @default(1)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+
+  @@index([status, availableAt])
+  @@map("publication_url_check_jobs")
+}
+
+model PublicationUrlCheck {
+  id            String      @id @default(uuid()) @db.Uuid
+  publicationId String      @map("publication_id") @db.Uuid
+  result        String
+  finalUrl      String?     @map("final_url")
+  httpStatus    Int?        @map("http_status")
+  failureCode   String?     @map("failure_code")
+  checkedAt     DateTime    @default(now()) @map("checked_at") @db.Timestamptz(6)
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+
+  @@index([publicationId, checkedAt])
+  @@map("publication_url_checks")
 }
 
 model PublicationCheck {
