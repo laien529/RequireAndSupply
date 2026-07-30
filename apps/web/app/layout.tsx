@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Creator Collaboration Platform',
+  title: 'COLLAB / ONE',
   description: '商家与达人之间的商业合作平台',
 };
 
