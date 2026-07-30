@@ -1,0 +1,530 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 3
+  version: 0.3.0
+  description: Marketplace applications, selection, commercial previews, and atomic creator acceptance. All money is a base-10 minor-unit string.
+servers: [{ url: /api/v1 }]
+paths:
+  /marketplace/tasks:
+    get:
+      summary: List funded recruiting tasks available to a creator organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          },
+        ]
+      responses:
+        {
+          '200':
+            {
+              description: Marketplace tasks,
+              content:
+                {
+                  application/json:
+                    {
+                      schema:
+                        { type: array, items: { $ref: '#/components/schemas/MarketplaceTask' } },
+                    },
+                },
+            },
+          '403': { $ref: '#/components/responses/ApiError' },
+        }
+  /tasks/{taskId}/applications:
+    post:
+      summary: Submit or resubmit a creator application
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Application,
+              content:
+                { application/json: { schema: { $ref: '#/components/schemas/Application' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /applications/{applicationId}/withdraw:
+    post:
+      summary: Withdraw a creator application
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/ApplicationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Withdrawn application,
+              content:
+                { application/json: { schema: { $ref: '#/components/schemas/Application' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /tasks/{taskId}/invitations:
+    post:
+      summary: Send a creator invitation as the task owner
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/CreateInvitation' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Invitation,
+              content:
+                { application/json: { schema: { $ref: '#/components/schemas/Invitation' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /invitations/{invitationId}/accept:
+    post:
+      summary: Accept an invitation and create/reopen the corresponding application
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/InvitationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Invitation and application,
+              content: { application/json: { schema: { type: object } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /invitations/{invitationId}/decline:
+    post:
+      summary: Decline an invitation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/InvitationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Invitation,
+              content:
+                { application/json: { schema: { $ref: '#/components/schemas/Invitation' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /tasks/{taskId}/applications/{applicationId}/select:
+    post:
+      summary: Select an application and reserve task capacity as a SELECTED collaboration
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+          { $ref: '#/components/parameters/ApplicationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/SelectApplication' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Selected collaboration,
+              content: { application/json: { schema: { $ref: '#/components/schemas/Selection' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /collaborations/{collaborationId}/commercial-preview:
+    post:
+      summary: Generate an immutable commercial version from the current quote input
+      description: An MCN relation is only a quote input. The creator must submit this version/hash at acceptance, when the relation is revalidated as ACTIVE and effective.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/CollaborationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/CreateCommercialPreview' } },
+            },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Commercial preview,
+              content:
+                {
+                  application/json: { schema: { $ref: '#/components/schemas/CommercialPreview' } },
+                },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+    get:
+      summary: Get the latest commercial preview with role-filtered price items
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/CollaborationId' },
+        ]
+      responses:
+        {
+          '200':
+            {
+              description: Commercial preview,
+              content:
+                {
+                  application/json: { schema: { $ref: '#/components/schemas/CommercialPreview' } },
+                },
+            },
+          '404': { $ref: '#/components/responses/ApiError' },
+        }
+  /collaborations/{collaborationId}/accept:
+    post:
+      summary: Atomically accept a selected collaboration as its creator
+      description: Locks collaboration, task, escrow, current preview, and referenced MCN relation; then freezes requirements and beneficiary allocations.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/CollaborationId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/AcceptCollaboration' } } },
+        }
+      responses:
+        {
+          '201':
+            {
+              description: Accepted collaboration,
+              content:
+                { application/json: { schema: { $ref: '#/components/schemas/Acceptance' } } },
+            },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId:
+      {
+        name: X-Organization-Id,
+        in: header,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, minLength: 8, maxLength: 128 },
+      }
+    TaskId: { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+    ApplicationId:
+      { name: applicationId, in: path, required: true, schema: { type: string, format: uuid } }
+    InvitationId:
+      { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    CollaborationId:
+      { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ExpectedVersion:
+      {
+        type: object,
+        required: [expectedVersion],
+        properties: { expectedVersion: { type: integer, minimum: 1 } },
+      }
+    MinorAmount: { type: string, pattern: '^[1-9][0-9]*$' }
+    MarketplaceTask:
+      {
+        type: object,
+        required:
+          [
+            id,
+            campaignId,
+            title,
+            creatorFeeAmountMinor,
+            currency,
+            capacity,
+            availableSlots,
+            requirements,
+          ],
+        properties:
+          {
+            id: { type: string, format: uuid },
+            campaignId: { type: string, format: uuid },
+            title: { type: string },
+            creatorFeeAmountMinor: { $ref: '#/components/schemas/MinorAmount' },
+            currency: { type: string },
+            capacity: { type: integer },
+            availableSlots: { type: integer },
+            requirements: { type: array, items: { type: object } },
+          },
+      }
+    Application:
+      {
+        type: object,
+        required: [id, taskId, creatorOrganizationId, status, version],
+        properties:
+          {
+            id: { type: string, format: uuid },
+            taskId: { type: string, format: uuid },
+            creatorOrganizationId: { type: string, format: uuid },
+            status: { type: string, enum: [APPLIED, WITHDRAWN, SELECTED, REJECTED] },
+            version: { type: integer },
+          },
+      }
+    Invitation:
+      {
+        type: object,
+        required: [id, taskId, creatorOrganizationId, status, expiresAt, version],
+        properties:
+          {
+            id: { type: string, format: uuid },
+            taskId: { type: string, format: uuid },
+            creatorOrganizationId: { type: string, format: uuid },
+            status: { type: string, enum: [PENDING, ACCEPTED, DECLINED, EXPIRED] },
+            expiresAt: { type: string, format: date-time },
+            version: { type: integer },
+          },
+      }
+    CreateInvitation:
+      {
+        allOf:
+          [
+            { $ref: '#/components/schemas/ExpectedVersion' },
+            {
+              type: object,
+              required: [creatorOrganizationId, expiresAt],
+              properties:
+                {
+                  creatorOrganizationId: { type: string, format: uuid },
+                  expiresAt: { type: string, format: date-time },
+                },
+            },
+          ],
+      }
+    SelectApplication:
+      {
+        type: object,
+        required: [expectedTaskVersion, expectedApplicationVersion, selectionExpiresAt],
+        properties:
+          {
+            expectedTaskVersion: { type: integer, minimum: 1 },
+            expectedApplicationVersion: { type: integer, minimum: 1 },
+            selectionExpiresAt: { type: string, format: date-time },
+          },
+      }
+    Selection:
+      {
+        type: object,
+        required:
+          [
+            collaborationId,
+            applicationId,
+            taskId,
+            creatorOrganizationId,
+            taskStatus,
+            taskVersion,
+            selectionExpiresAt,
+          ],
+        properties:
+          {
+            collaborationId: { type: string, format: uuid },
+            applicationId: { type: string, format: uuid },
+            taskId: { type: string, format: uuid },
+            creatorOrganizationId: { type: string, format: uuid },
+            taskStatus: { type: string },
+            taskVersion: { type: integer },
+            selectionExpiresAt: { type: string, format: date-time },
+          },
+      }
+    CreateCommercialPreview:
+      {
+        allOf:
+          [
+            { $ref: '#/components/schemas/ExpectedVersion' },
+            {
+              type: object,
+              properties:
+                {
+                  mcnRelationId: { type: string, format: uuid },
+                  mcnServiceFeeAmountMinor: { $ref: '#/components/schemas/MinorAmount' },
+                },
+            },
+          ],
+      }
+    PriceItem:
+      {
+        type: object,
+        required:
+          [
+            type,
+            payerOrganizationId,
+            beneficiaryOrganizationId,
+            amountMinor,
+            currency,
+            calculationMode,
+            visibilityScope,
+          ],
+        properties:
+          {
+            id: { type: string, format: uuid },
+            type: { type: string, enum: [BASE, MCN_SERVICE_FEE, MCN_COMMISSION] },
+            payerOrganizationId: { type: string, format: uuid },
+            beneficiaryOrganizationId: { type: string, format: uuid },
+            amountMinor: { $ref: '#/components/schemas/MinorAmount' },
+            currency: { type: string },
+            calculationMode: { type: string, enum: [FIXED, PERCENTAGE] },
+            calculationBaseAmountMinor: { $ref: '#/components/schemas/MinorAmount' },
+            rateBasisPoints: { type: integer, minimum: 0, maximum: 10000 },
+            visibilityScope: { type: string },
+          },
+      }
+    CommercialPreview:
+      {
+        type: object,
+        required:
+          [
+            collaborationId,
+            collaborationVersion,
+            commercialVersionId,
+            commercialVersion,
+            commercialHash,
+            requirementHash,
+            merchantPayable,
+            creatorReceivable,
+            priceItems,
+          ],
+        properties:
+          {
+            collaborationId: { type: string, format: uuid },
+            collaborationVersion: { type: integer },
+            commercialVersionId: { type: string, format: uuid },
+            commercialVersion: { type: integer },
+            commercialHash: { type: string, pattern: '^sha256:' },
+            requirementHash: { type: string, pattern: '^sha256:' },
+            merchantPayable: { type: object },
+            creatorReceivable: { type: object },
+            mcnReceivable: { type: [object, 'null'] },
+            priceItems: { type: array, items: { $ref: '#/components/schemas/PriceItem' } },
+          },
+      }
+    AcceptCollaboration:
+      {
+        type: object,
+        required:
+          [
+            expectedVersion,
+            acceptedRequirementHash,
+            acceptedCommercialVersionId,
+            acceptedCommercialHash,
+          ],
+        properties:
+          {
+            expectedVersion: { type: integer, minimum: 1 },
+            acceptedRequirementHash: { type: string, pattern: '^sha256:' },
+            acceptedCommercialVersionId: { type: string, format: uuid },
+            acceptedCommercialHash: { type: string, pattern: '^sha256:' },
+          },
+      }
+    Acceptance:
+      {
+        type: object,
+        required:
+          [collaborationId, status, version, merchantPayable, creatorReceivable, priceItems],
+        properties:
+          {
+            collaborationId: { type: string, format: uuid },
+            status: { type: string, enum: [IN_PROGRESS] },
+            version: { type: integer },
+            merchantPayable: { type: object },
+            creatorReceivable: { type: object },
+            mcnReceivable: { type: [object, 'null'] },
+            priceItems: { type: array, items: { $ref: '#/components/schemas/PriceItem' } },
+          },
+      }
+    ApiError:
+      {
+        type: object,
+        required: [status, code, title],
+        properties:
+          {
+            status: { type: integer },
+            code: { type: string },
+            title: { type: string },
+            detail: { type: string },
+            traceId: { type: string },
+          },
+      }
+  responses:
+    ApiError:
+      {
+        description: Stable error response,
+        content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } },
+      }

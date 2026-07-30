@@ -1,0 +1,29 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 9
+  version: 0.9.0
+  description: Platform-audited outbox operational recovery without mutation of business facts.
+servers: [{ url: /api/v1 }]
+paths:
+  /admin/operations/outbox/{eventId}/retry:
+    post:
+      summary: Platform explicitly reschedules one failed or expired-leased unpublished outbox event
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/EventId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties: { expectedVersion: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Existing delivery rescheduled; original payload and attempts stay intact }
+        '409': { description: Published, healthy, or currently leased event }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    EventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }

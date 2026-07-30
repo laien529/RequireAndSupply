@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 17
+  version: 1.0.0
+  description: Role-filtered, read-only collaboration funds-finality and dispute guidance. It creates no financial or workflow fact.
+paths:
+  /collaborations/{collaborationId}/funds-finality:
+    get:
+      summary: Read funds finality, settlement blocking, and permitted dispute guidance for one collaboration
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CollaborationId'
+      responses:
+        '200':
+          description: Role-filtered financial summary and immutable-policy guidance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FundsFinality' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+components:
+  parameters:
+    OrganizationId:
+      name: X-Organization-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    CollaborationId:
+      name: collaborationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    FundsFinality:
+      type: object
+      required: [collaborationId, collaborationStatus, visibilityScope, currency, escrow, allocations, settlement, openDispute, guidance]
+      properties:
+        collaborationId: { type: string, format: uuid }
+        collaborationStatus: { type: string }
+        visibilityScope: { type: string, enum: [PLATFORM, MERCHANT, CREATOR, BENEFICIARY] }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$' }
+        escrow:
+          type: [object, 'null']
+          properties:
+            fundedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            releasedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            refundedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            uncommittedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+        allocations:
+          type: object
+          required: [totalAllocatedAmountMinor, recipientAllocatedAmountMinor]
+          properties:
+            totalAllocatedAmountMinor: { type: [string, 'null'], pattern: '^[0-9]+$' }
+            recipientAllocatedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+        settlement:
+          type: object
+          required: [unfinishedLineCount, completedLineCount, blockedLineCount]
+          properties:
+            unfinishedLineCount: { type: integer, minimum: 0 }
+            completedLineCount: { type: integer, minimum: 0 }
+            blockedLineCount: { type: integer, minimum: 0 }
+        openDispute:
+          type: [object, 'null']
+          properties:
+            disputeId: { type: string, format: uuid }
+            status: { type: string, const: OPEN }
+            version: { type: integer, minimum: 1 }
+            openedAt: { type: string, format: date-time }
+        guidance:
+          type: array
+          items:
+            type: object
+            required: [code, title, detail]
+            properties:
+              code: { type: string }
+              title: { type: string }
+              detail: { type: string }
+  responses:
+    ApiError:
+      description: Stable API error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, code, title, traceId]
+            properties:
+              status: { type: integer }
+              code: { type: string }
+              title: { type: string }
+              traceId: { type: string }

@@ -34,7 +34,10 @@ BREACHED
 DISPUTED
 REFUNDED
 PARTIALLY_SETTLED
+DISPUTED
 ```
+
+`DISPUTED` 保存争议开启前状态。争议未决时，自动验收和所有未完成结算行的执行都被阻断；仲裁放行会恢复开启前 Collaboration 状态，并将每个结算行恢复为 block 前的 `PENDING` 或 `FAILED`。仲裁退款保留 `DISPUTED` 作为历史业务结果，未放行结算行继续 `BLOCKED`。
 
 ## Review Issue
 

@@ -130,12 +130,19 @@ importers:
       ioredis:
         specifier: ^5.6.1
         version: 5.11.1
+      pg:
+        specifier: ^8.16.3
+        version: 8.22.0
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.20.0
 
   packages/shared:
     dependencies:

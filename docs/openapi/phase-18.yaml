@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 18
+  version: 1.0.0
+  description: Platform-only, read-only dispute finality summary and manual-operation guidance. It creates no arbitration, refund, settlement, or allocation fact.
+paths:
+  /admin/disputes/{disputeId}/finality:
+    get:
+      summary: Read escrow exposure, frozen allocations, settlement blocks, and non-automatable finality guidance
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DisputeId'
+      responses:
+        '200':
+          description: Full platform-only finality summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisputeFinality' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+components:
+  parameters:
+    OrganizationId:
+      name: X-Organization-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    DisputeId:
+      name: disputeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    DisputeFinality:
+      type: object
+      required: [disputeId, disputeStatus, disputeVersion, collaborationId, collaborationStatus, currency, funds, settlement, guidance]
+      properties:
+        disputeId: { type: string, format: uuid }
+        disputeStatus: { type: string }
+        disputeVersion: { type: integer, minimum: 1 }
+        collaborationId: { type: string, format: uuid }
+        collaborationStatus: { type: string }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        funds:
+          type: object
+          properties:
+            fundedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            releasedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            refundedAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            escrowAvailableAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            frozenAllocationAmountMinor: { type: string, pattern: '^[0-9]+$' }
+            merchantRefundAdjustmentAmountMinor: { type: string, pattern: '^[0-9]+$' }
+        settlement:
+          type: object
+          properties:
+            blockedLineCount: { type: integer, minimum: 0 }
+            completedLineCount: { type: integer, minimum: 0 }
+            unfinishedLineCount: { type: integer, minimum: 0 }
+        guidance:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              title: { type: string }
+              detail: { type: string }
+  responses:
+    ApiError:
+      description: Stable API error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: integer }
+              code: { type: string }
+              title: { type: string }
+              traceId: { type: string }

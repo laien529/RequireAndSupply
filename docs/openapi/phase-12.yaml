@@ -1,0 +1,32 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 12
+  version: 0.12.0
+  description: >-
+    Projection-only, explainable marketplace task search for creator organizations.
+    It intersects caller-supplied filters; it does not use credit metrics, recommend,
+    or make automatic decisions.
+servers: [{ url: /api/v1 }]
+paths:
+  /marketplace/task-matches:
+    get:
+      summary: Search recruiting, funded task projections using explicit creator filters
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/OrganizationId' }
+        - { name: query, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 120 }, description: Case-insensitive task-title substring }
+        - { name: currency, in: query, required: false, schema: { type: string, pattern: '^[A-Z]{3}$' } }
+        - { name: minimumCreatorFeeAmountMinor, in: query, required: false, schema: { type: string, pattern: '^[0-9]+$' }, description: BIGINT minor units }
+        - { name: maximumCreatorFeeAmountMinor, in: query, required: false, schema: { type: string, pattern: '^[0-9]+$' }, description: BIGINT minor units }
+        - { name: requirementTypes, in: query, required: false, schema: { type: array, items: { type: string, enum: [TEXT, URL, ASSET, CHECKLIST] } }, style: form, explode: true, description: Every supplied type must exist in the projected task requirements }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Explicit-filter intersection with matched criteria and projection freshness }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+  responses:
+    ApiError: { description: Stable application error }

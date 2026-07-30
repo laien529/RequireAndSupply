@@ -1,0 +1,252 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 2
+  version: 0.2.0
+  description: Campaign/task creation and escrow-funding supplement. All monetary values are base-10 minor-unit strings.
+servers:
+  - url: /api/v1
+paths:
+  /campaigns/quick:
+    post:
+      summary: Create a QUICK campaign, first DRAFT task, requirements, and BRAND_OWNER participant
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              { schema: { $ref: '#/components/schemas/CreateQuickCampaignRequest' } },
+          }
+      responses:
+        '201':
+          {
+            description: Campaign and task created,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/QuickCampaignCreated' } },
+              },
+          }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+  /campaigns/{taskId}/funding-orders:
+    post:
+      summary: Create a pending simulated-provider funding order for a task
+      description: The deployed route retains the historical `campaigns` prefix; taskId is a Task UUID.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+        ]
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              { schema: { $ref: '#/components/schemas/CreateFundingOrderRequest' } },
+          }
+      responses:
+        '201':
+          {
+            description: Payment order created,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/FundingOrder' } } },
+          }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+  /payments/simulated/callback:
+    post:
+      summary: Receive an HMAC-SHA256 signed simulated payment callback
+      description: This provider callback is unauthenticated by JWT and requires X-Payment-Signature over the received JSON payload.
+      parameters: [{ $ref: '#/components/parameters/PaymentSignature' }]
+      requestBody:
+        required: true
+        content:
+          {
+            application/json: { schema: { $ref: '#/components/schemas/SimulatedPaymentCallback' } },
+          }
+      responses:
+        '201':
+          {
+            description: Callback accepted,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/PaymentCallbackAccepted' } },
+              },
+          }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+  /tasks/{taskId}/open-recruitment:
+    post:
+      summary: Explicitly transition a funded DRAFT task to RECRUITING
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+        ]
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersionRequest' } } }
+      responses:
+        '201':
+          {
+            description: Recruitment opened,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/TaskActionResult' } } },
+          }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    OrganizationId:
+      {
+        name: X-Organization-Id,
+        in: header,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, minLength: 8, maxLength: 128 },
+      }
+    TaskId: { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+    PaymentSignature:
+      {
+        name: X-Payment-Signature,
+        in: header,
+        required: true,
+        schema: { type: string, description: hex HMAC-SHA256 },
+      }
+  schemas:
+    MinorAmount:
+      {
+        type: string,
+        pattern: '^[1-9][0-9]*$',
+        description: Positive integer minor units; never a floating-point value.,
+      }
+    Requirement:
+      type: object
+      required: [type, title, detail, required]
+      properties:
+        type: { type: string, enum: [TEXT, URL, ASSET, CHECKLIST] }
+        title: { type: string, maxLength: 160 }
+        detail: { type: string, maxLength: 4000 }
+        required: { type: boolean }
+    CreateQuickCampaignRequest:
+      type: object
+      required: [title, taskTitle, creatorFeeAmountMinor, currency, capacity, requirements]
+      properties:
+        title: { type: string, maxLength: 120 }
+        taskTitle: { type: string, maxLength: 120 }
+        creatorFeeAmountMinor: { $ref: '#/components/schemas/MinorAmount' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        requirements:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 50,
+            items: { $ref: '#/components/schemas/Requirement' },
+          }
+    QuickCampaignCreated:
+      type: object
+      required: [campaignId, campaignVersion, taskId, taskVersion, status]
+      properties:
+        campaignId: { type: string, format: uuid }
+        campaignVersion: { type: integer, minimum: 1 }
+        taskId: { type: string, format: uuid }
+        taskVersion: { type: integer, minimum: 1 }
+        status: { type: string, enum: [DRAFT] }
+    ExpectedVersionRequest:
+      type: object
+      required: [expectedVersion]
+      properties: { expectedVersion: { type: integer, minimum: 1 } }
+    CreateFundingOrderRequest:
+      allOf:
+        - $ref: '#/components/schemas/ExpectedVersionRequest'
+        - type: object
+          required: [amountMinor, currency]
+          properties:
+            amountMinor: { $ref: '#/components/schemas/MinorAmount' }
+            currency: { type: string, pattern: '^[A-Z]{3}$' }
+    FundingOrder:
+      type: object
+      required:
+        [
+          id,
+          taskId,
+          amountMinor,
+          currency,
+          provider,
+          providerOrderReference,
+          status,
+          expiresAt,
+          version,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        taskId: { type: string, format: uuid }
+        amountMinor: { $ref: '#/components/schemas/MinorAmount' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        provider: { type: string, enum: [SIMULATED] }
+        providerOrderReference: { type: string }
+        status: { type: string, enum: [PENDING_PAYMENT] }
+        expiresAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+    SimulatedPaymentCallback:
+      type: object
+      required: [providerEventId, providerOrderReference, status, occurredAt]
+      properties:
+        providerEventId: { type: string, maxLength: 128 }
+        providerOrderReference: { type: string, maxLength: 160 }
+        status: { type: string, enum: [SUCCEEDED, FAILED] }
+        occurredAt: { type: string, format: date-time }
+    PaymentCallbackAccepted:
+      type: object
+      required: [accepted, fundingOrderStatus]
+      properties:
+        accepted: { type: boolean, const: true }
+        fundingOrderStatus: { type: string, enum: [PENDING_PAYMENT, ESCROWED] }
+    TaskActionResult:
+      type: object
+      required: [taskId, version, status]
+      properties:
+        taskId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [RECRUITING] }
+    ApiError:
+      type: object
+      required: [status, code, title]
+      properties:
+        {
+          status: { type: integer },
+          code: { type: string },
+          title: { type: string },
+          detail: { type: string },
+          traceId: { type: string },
+        }
+  responses:
+    ApiError:
+      {
+        description: Stable API error response,
+        content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } },
+      }

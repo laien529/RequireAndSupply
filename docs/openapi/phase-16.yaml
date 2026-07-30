@@ -1,0 +1,75 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 16
+  version: 0.16.0
+  description: Explicit Task closure and asynchronous refund of only uncommitted escrow.
+servers: [{ url: /api/v1 }]
+paths:
+  /tasks/{taskId}/close-and-refund:
+    post:
+      summary: Brand closes a Task with no outstanding obligations and creates source-linked refund instructions
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+          { $ref: '#/components/parameters/TaskId' },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } },
+        }
+      responses:
+        {
+          '201': { description: Closed Task and immutable asynchronous refund instructions },
+          '409': { $ref: '#/components/responses/ApiError' },
+        }
+  /payments/simulated/refund-callback:
+    post:
+      summary: Signed provider callback; success is the only path that appends REFUND_DEBIT
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/RefundCallback' } } },
+        }
+      responses:
+        {
+          '201': { description: Idempotently accepted callback },
+          '401': { $ref: '#/components/responses/ApiError' },
+        }
+components:
+  parameters:
+    OrganizationId:
+      {
+        name: X-Organization-Id,
+        in: header,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, minLength: 8, maxLength: 128 },
+      }
+    TaskId: { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ExpectedVersion:
+      {
+        type: object,
+        required: [expectedVersion],
+        properties: { expectedVersion: { type: integer, minimum: 1 } },
+      }
+    RefundCallback:
+      type: object
+      required: [providerEventId, providerRefundReference, status, occurredAt]
+      properties:
+        providerEventId: { type: string, maxLength: 128 }
+        providerRefundReference: { type: string, maxLength: 160 }
+        status: { type: string, enum: [SUCCEEDED, FAILED] }
+        occurredAt: { type: string, format: date-time }
+  responses:
+    ApiError: { description: Stable application error }

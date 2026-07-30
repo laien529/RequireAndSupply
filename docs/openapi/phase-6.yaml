@@ -1,0 +1,77 @@
+openapi: 3.1.0
+info:
+  title: Creator Collaboration Platform — Phase 6
+  version: 0.6.0
+  description: Immutable publication evidence, objective verification, guarded acceptance, and independent multi-beneficiary settlement.
+servers: [{ url: /api/v1 }]
+paths:
+  /collaborations/{collaborationId}/publications:
+    post:
+      summary: Creator submits immutable publication evidence after content approval
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublicationSubmission' } } } }
+      responses: { '201': { description: Publication evidence submitted }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/publications/{publicationId}/verify:
+    post:
+      summary: Platform records an objective pass/fail check; it does not judge aesthetics
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { name: publicationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Verification' } } } }
+      responses: { '201': { description: Immutable objective check appended }, '409': { $ref: '#/components/responses/ApiError' } }
+  /collaborations/{collaborationId}/accept-result:
+    post:
+      summary: Merchant accepts a verified result and atomically creates a frozen Settlement and lines
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Settlement created }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/collaborations/{collaborationId}/auto-accept:
+    post:
+      summary: Platform worker guard for automatic acceptance after 72 hours from verifiedAt
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CollaborationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersion' } } } }
+      responses: { '201': { description: Settlement created only when due and unblocked }, '409': { $ref: '#/components/responses/ApiError' } }
+  /admin/settlement-lines/{lineId}/execute:
+    post:
+      summary: Execute or retry exactly one settlement line; completed lines cannot be paid twice
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { name: lineId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExecuteSettlementLine' } } } }
+      responses: { '201': { description: One append-only SettlementAttempt recorded }, '409': { $ref: '#/components/responses/ApiError' } }
+  /settlements/{settlementId}:
+    get:
+      summary: Role-filtered settlement and settlement-line view
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { name: settlementId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Settlement snapshot and visible lines } }
+  /mcn/income:
+    get:
+      summary: MCN's own frozen settlement income only
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: MCN settlement lines and integer-minor total } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    OrganizationId: { name: X-Organization-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+    CollaborationId: { name: collaborationId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ExpectedVersion: { type: object, required: [expectedVersion], properties: { expectedVersion: { type: integer, minimum: 1 } } }
+    PublicationSubmission:
+      allOf: [{ $ref: '#/components/schemas/ExpectedVersion' }, { type: object, required: [publicationUrl, evidence], properties: { publicationUrl: { type: string, format: uri }, evidence: { type: object, additionalProperties: true } } }]
+    Verification:
+      type: object
+      required: [expectedPublicationVersion, expectedCollaborationVersion, passed, checkType, evidence]
+      properties:
+        expectedPublicationVersion: { type: integer, minimum: 1 }
+        expectedCollaborationVersion: { type: integer, minimum: 1 }
+        passed: { type: boolean }
+        checkType: { type: string, maxLength: 100 }
+        evidence: { type: object, additionalProperties: true }
+    ExecuteSettlementLine:
+      allOf: [{ $ref: '#/components/schemas/ExpectedVersion' }, { type: object, properties: { simulateFailure: { type: boolean, default: false } } }]
+  responses:
+    ApiError: { description: Stable application error }

@@ -6,6 +6,13 @@ Each task is independently verifiable. A task that changes a domain API includes
 
 Each Phase is executed in its own Codex task and finishes with a separate phase handoff. This Phase 0 task must not become a long-running container for later phases. Dependent phases are started only after the predecessor has passed its quality gate. Independent work may run in parallel only when it changes disjoint files and imports only already-frozen contracts; it must be merged and audited in the owning Phase task.
 
+## Automatic continuation
+
+After a Phase passes its quality gate, Codex must commit it, update its handoff/current state,
+and automatically begin the next approved Phase. It stops only for a product, financial, legal,
+or compliance decision that is not already recorded in the roadmap. A completed V1 Phase is
+never authority to introduce deferred architecture early.
+
 ## Phase 0 — engineering baseline
 
 1. Workspace, Git, scripts, Node/pnpm policy, and local dependency configuration.
@@ -75,3 +82,32 @@ Each Phase is executed in its own Codex task and finishes with a separate phase 
 2. Notifications and user inbox projections.
 3. Campaign progress projections and basic credit metrics.
 4. Worker observability, failure recovery, and load-safe tests.
+
+## Phase 9 — V1 release readiness and operational recovery
+
+1. Platform-only, audited rescheduling of failed or stale outbox delivery.
+2. Delivery lease/attempt operational contract, recovery integration coverage, and no-duplicate projection proof.
+3. Release-readiness: migration/rollback boundary, backup/restore rehearsal, alert thresholds, and end-to-end smoke path.
+4. No new commercial, settlement, dispute, or money policy.
+
+## Phase 10 — notification delivery and preferences
+
+1. Versioned user-owned notification preferences and an authenticated API/UI contract.
+2. Email/push adapters, provider idempotency, durable delivery jobs, and append-only attempts.
+3. Bounded retry/lease recovery isolated from the business outbox and its immutable payload.
+4. Delivery observability, migration, OpenAPI, and failure/validation tests.
+5. No changes to business facts, funds, disputes, settlement, or outbox delivery semantics.
+
+## Phase 11 — public URL verification
+
+1. Validate only creator-submitted public HTTPS URLs; no OAuth, private data, or platform scraping.
+2. Append-only availability evidence and durable bounded retry jobs.
+3. Preserve existing explicit platform verification as the only publication state transition.
+
+## Phase 12 — search and basic matching
+
+1. Rebuildable marketplace-task search projection consumed idempotently from the existing outbox.
+2. Creator-only task search using explicit title, currency, minor-unit fee, and requirement-type filters.
+3. Stable, explainable filter-intersection response with projection freshness and no credit-metric input.
+4. Compact marketplace UI, OpenAPI, migration, and projection/search tests.
+5. No automatic recommendations, selection, eligibility decisions, or changes to commercial, funds, disputes, settlement, or outbox invariants.

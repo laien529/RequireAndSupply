@@ -23,7 +23,7 @@ const portals = [
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-slate-950 px-5 py-10 text-white sm:px-8 sm:py-16">
+     <main className="min-h-screen bg-slate-950 px-5 py-10 text-white sm:px-8 sm:py-16">
       <section className="mx-auto max-w-6xl">
         <p className="text-sm font-semibold tracking-[0.2em] text-slate-400">COLLAB / ONE</p>
         <h1 className="mt-5 max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
