@@ -13,27 +13,27 @@ export type DemoAccount = {
 
 export const DEMO_ACCOUNTS: Record<Portal, DemoAccount> = {
   merchant: {
-    id: 'demo-merchant-admin',
+    id: '00000000-0000-4000-8000-000000000101',
     portal: 'merchant',
     displayName: '陈商家',
-    organizationName: '星河品牌管理有限公司',
+    organizationName: 'Demo Brand',
     role: '商家超级管理员',
-    email: 'merchant.admin@demo.creator-collab.local',
+    email: 'merchant@example.test',
   },
   creator: {
-    id: 'demo-creator-owner',
+    id: '00000000-0000-4000-8000-000000000103',
     portal: 'creator',
     displayName: '林达人',
-    organizationName: '林一内容工作室',
+    organizationName: 'Creator A Studio',
     role: '达人工作室所有者',
-    email: 'creator.owner@demo.creator-collab.local',
+    email: 'creator-a@example.test',
   },
   mcn: {
-    id: 'demo-mcn-admin',
+    id: '00000000-0000-4000-8000-000000000102',
     portal: 'mcn',
     displayName: '周运营',
-    organizationName: '明澈 MCN',
+    organizationName: 'Demo MCN',
     role: 'MCN 超级管理员',
-    email: 'mcn.admin@demo.creator-collab.local',
+    email: 'mcn@example.test',
   },
 };

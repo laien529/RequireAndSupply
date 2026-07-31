@@ -8,9 +8,9 @@ Next.js 商家、达人和服务商 / MCN 工作台。优先读取 `docs/08-prod
 
 | 入口 | 最高权限测试账号 | 密码 | 登录后首页 |
 | --- | --- | --- | --- |
-| 商家端 | `merchant.admin@demo.creator-collab.local`（商家超级管理员） | `MerchantAdmin2026!` | `/merchant` |
-| 达人端 | `creator.owner@demo.creator-collab.local`（达人工作室所有者） | `CreatorOwner2026!` | `/creator` |
-| 服务商 / MCN 端 | `mcn.admin@demo.creator-collab.local`（MCN 超级管理员） | `McnAdmin2026!` | `/mcn` |
+| 商家端 | `merchant@example.test`（商家超级管理员） | `MerchantAdmin2026!` | `/merchant` |
+| 达人端 | `creator-a@example.test`（达人工作室所有者） | `CreatorOwner2026!` | `/creator` |
+| 服务商 / MCN 端 | `mcn@example.test`（MCN 超级管理员） | `McnAdmin2026!` | `/mcn` |
 
 登录页分别为 `/merchant/login`、`/creator/login` 与 `/mcn/login`。会话有效期为 8 小时；本地需要设置强随机 `DEMO_SESSION_SECRET` 后再用于任何共享环境。
 

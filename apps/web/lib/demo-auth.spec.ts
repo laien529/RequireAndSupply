@@ -5,10 +5,10 @@ import { createDemoSession, DEMO_ACCOUNTS, readDemoSession, verifyDemoCredential
 describe('demo authentication', () => {
   it('authenticates a test account only at its matching portal', () => {
     expect(
-      verifyDemoCredentials('merchant', 'merchant.admin@demo.creator-collab.local', 'MerchantAdmin2026!'),
+      verifyDemoCredentials('merchant', 'merchant@example.test', 'MerchantAdmin2026!'),
     ).toEqual(DEMO_ACCOUNTS.merchant);
     expect(
-      verifyDemoCredentials('creator', 'merchant.admin@demo.creator-collab.local', 'MerchantAdmin2026!'),
+      verifyDemoCredentials('creator', 'merchant@example.test', 'MerchantAdmin2026!'),
     ).toBeNull();
   });
 

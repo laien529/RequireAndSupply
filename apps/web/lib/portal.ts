@@ -7,8 +7,8 @@ export type PortalContent = {
   summary: string;
   primaryAction: string;
   navigation: string[];
-  metrics: Array<{ label: string; value: string; hint: string }>;
-  todos: Array<{ title: string; description: string; urgency: '今天处理' | '本周处理' | '待关注' }>;
+  metrics: Array<{ label: string; value: string; hint: string; targetPage: string; targetRecordId?: string }>;
+  todos: Array<{ title: string; description: string; urgency: '今天处理' | '本周处理' | '待关注'; targetPage: string; targetRecordId?: string }>;
 };
 
 export const portalContent: Record<Portal, PortalContent> = {
@@ -20,15 +20,15 @@ export const portalContent: Record<Portal, PortalContent> = {
     primaryAction: '创建推广',
     navigation: ['首页', '推广', '合作', '达人', '资金', '消息', '组织设置'],
     metrics: [
-      { label: '进行中的推广', value: '12', hint: '2 个待补充托管资金' },
-      { label: '待处理申请', value: '28', hint: '5 位达人待选择' },
-      { label: '待审核内容', value: '6', hint: '今天到期 2 项' },
-      { label: '待验收结果', value: '3', hint: '72 小时自动验收保护中' },
+      { label: '进行中的推广', value: '12', hint: '2 个待补充托管资金', targetPage: '推广', targetRecordId: 'campaign-autumn' },
+      { label: '待处理申请', value: '28', hint: '5 位达人待选择', targetPage: '推广', targetRecordId: 'campaign-home' },
+      { label: '待审核内容', value: '6', hint: '今天到期 2 项', targetPage: '合作', targetRecordId: 'collab-yu' },
+      { label: '待验收结果', value: '3', hint: '72 小时自动验收保护中', targetPage: '合作', targetRecordId: 'collab-tang' },
     ],
     todos: [
-      { title: '选择「秋日焕新」推广合作达人', description: '已有 8 位符合条件的达人申请，预算已完成托管。', urgency: '今天处理' },
-      { title: '审核 2 份内容提交', description: '请通过结构化 Issue 提出需要调整的具体问题。', urgency: '今天处理' },
-      { title: '验收发布结果', description: '3 个已验证发布等待验收；争议中的合作不会自动验收。', urgency: '待关注' },
+      { title: '选择「秋日焕新」推广合作达人', description: '已有 8 位符合条件的达人申请，预算已完成托管。', urgency: '今天处理', targetPage: '推广', targetRecordId: 'campaign-autumn' },
+      { title: '审核 2 份内容提交', description: '请通过结构化 Issue 提出需要调整的具体问题。', urgency: '今天处理', targetPage: '合作', targetRecordId: 'collab-yu' },
+      { title: '验收发布结果', description: '3 个已验证发布等待验收；争议中的合作不会自动验收。', urgency: '待关注', targetPage: '合作', targetRecordId: 'collab-tang' },
     ],
   },
   creator: {
@@ -39,15 +39,15 @@ export const portalContent: Record<Portal, PortalContent> = {
     primaryAction: '浏览任务广场',
     navigation: ['首页', '任务广场', '我的合作', '内容与审核', '收入', '消息', '工作室设置'],
     metrics: [
-      { label: '待确认合作', value: '2', hint: '报价与预计实收已冻结' },
-      { label: '待提交内容', value: '3', hint: '最近截止于明天 18:00' },
-      { label: '待处理 Issue', value: '1', hint: '有明确修改项待解决' },
-      { label: '本月预计收入', value: '¥12,800', hint: '已扣除已确认 MCN 佣金' },
+      { label: '待确认合作', value: '2', hint: '报价与预计实收已冻结', targetPage: '我的合作', targetRecordId: 'creator-collab-1' },
+      { label: '待提交内容', value: '3', hint: '最近截止于明天 18:00', targetPage: '内容与审核', targetRecordId: 'content-1' },
+      { label: '待处理 Issue', value: '1', hint: '有明确修改项待解决', targetPage: '内容与审核', targetRecordId: 'content-1' },
+      { label: '本月预计收入', value: '¥12,800', hint: '已扣除已确认 MCN 佣金', targetPage: '收入', targetRecordId: 'income-1' },
     ],
     todos: [
-      { title: '确认「夏日通勤穿搭」合作', description: '请确认需求快照、商业版本与预计实收后接受合作。', urgency: '今天处理' },
-      { title: '提交短视频初稿', description: '合作方已明确素材要求；提交后可在同处处理审核 Issue。', urgency: '本周处理' },
-      { title: '补充发布结果', description: '发布已验证，提交链接和数据截图即可进入商家验收。', urgency: '待关注' },
+      { title: '确认「夏日通勤穿搭」合作', description: '请确认需求快照、商业版本与预计实收后接受合作。', urgency: '今天处理', targetPage: '我的合作', targetRecordId: 'creator-collab-1' },
+      { title: '提交短视频初稿', description: '合作方已明确素材要求；提交后可在同处处理审核 Issue。', urgency: '本周处理', targetPage: '内容与审核', targetRecordId: 'content-2' },
+      { title: '补充发布结果', description: '发布已验证，提交链接和数据截图即可进入商家验收。', urgency: '待关注', targetPage: '内容与审核', targetRecordId: 'content-3' },
     ],
   },
   mcn: {
@@ -58,15 +58,15 @@ export const portalContent: Record<Portal, PortalContent> = {
     primaryAction: '查看达人关系',
     navigation: ['首页', '项目', '达人', '合作', '审核协作', '收入与结算', '消息', '组织设置'],
     metrics: [
-      { label: '待跟进合作', value: '9', hint: '3 个达人待确认合作' },
-      { label: '有效达人关系', value: '46', hint: '4 条收费规则待复核' },
-      { label: '本月可结算收入', value: '¥8,640', hint: '来自服务费与佣金' },
-      { label: '结算异常', value: '1', hint: '单收款方失败，可独立重试' },
+      { label: '待跟进合作', value: '9', hint: '3 个达人待确认合作', targetPage: '合作', targetRecordId: 'mcn-collab-1' },
+      { label: '有效达人关系', value: '46', hint: '4 条收费规则待复核', targetPage: '达人', targetRecordId: 'mcn-creator-1' },
+      { label: '本月可结算收入', value: '¥8,640', hint: '来自服务费与佣金', targetPage: '收入与结算', targetRecordId: 'mcn-income-2' },
+      { label: '结算异常', value: '1', hint: '单收款方失败，可独立重试', targetPage: '收入与结算', targetRecordId: 'mcn-income-3' },
     ],
     todos: [
-      { title: '确认达人「林一」的商业预览', description: '达人接受前需明确展示佣金、计算基数与预计实收。', urgency: '今天处理' },
-      { title: '处理一笔失败的 MCN 收款', description: '其他受益方已成功结算，重试不会重复支付达人。', urgency: '今天处理' },
-      { title: '复核默认收费规则', description: '新规则仅适用于后续合作，不会影响已冻结的商业版本。', urgency: '本周处理' },
+      { title: '确认达人「林一」的商业预览', description: '达人接受前需明确展示佣金、计算基数与预计实收。', urgency: '今天处理', targetPage: '合作', targetRecordId: 'mcn-collab-1' },
+      { title: '处理一笔失败的 MCN 收款', description: '其他受益方已成功结算，重试不会重复支付达人。', urgency: '今天处理', targetPage: '收入与结算', targetRecordId: 'mcn-income-3' },
+      { title: '复核默认收费规则', description: '新规则仅适用于后续合作，不会影响已冻结的商业版本。', urgency: '本周处理', targetPage: '达人', targetRecordId: 'mcn-creator-1' },
     ],
   },
 };
