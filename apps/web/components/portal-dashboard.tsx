@@ -7,6 +7,7 @@ import type { DemoAccount, Portal } from '../lib/demo-accounts';
 import {
   portalModules,
   statusPresentation,
+  type DemoStatus,
   type DemoWorkspaceModule,
   type DemoWorkspaceRow,
 } from '../lib/demo-workspace';
@@ -30,6 +31,7 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
   const [notice, setNotice] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<{ moduleName: string; rowId: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<DemoStatus | null>(null);
   const activeModule = modules.find((module) => module.name === activePage);
   const selectedModule = modules.find((module) => module.name === selectedRecord?.moduleName);
   const selectedRow = selectedModule?.rows.find((row) => row.id === selectedRecord?.rowId);
@@ -39,12 +41,11 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
     }
 
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    if (!normalizedQuery) {
-      return activeModule.rows;
-    }
-
-    return activeModule.rows.filter((row) => `${row.title} ${row.metadata.join(' ')}`.toLocaleLowerCase().includes(normalizedQuery));
-  }, [activeModule, query]);
+    return activeModule.rows.filter((row) => {
+      const matchesQuery = !normalizedQuery || `${row.title} ${row.metadata.join(' ')}`.toLocaleLowerCase().includes(normalizedQuery);
+      return matchesQuery && (!statusFilter || row.status === statusFilter);
+    });
+  }, [activeModule, query, statusFilter]);
 
   function selectPage(page: string): void {
     setActivePage(page);
@@ -52,6 +53,7 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
     setNotice('');
     setSelectedRecord(null);
     setIsEditing(false);
+    setStatusFilter(null);
   }
 
   function openDetail(moduleName: string, rowId: string): void {
@@ -60,12 +62,13 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
     setIsEditing(false);
   }
 
-  function openDestination(page: string, rowId?: string): void {
+  function openDestination(page: string, rowId?: string, nextStatusFilter?: DemoStatus): void {
     setActivePage(page);
     setQuery('');
     setNotice('');
     setSelectedRecord(rowId ? { moduleName: page, rowId } : null);
     setIsEditing(false);
+    setStatusFilter(nextStatusFilter ?? null);
   }
 
   function saveEdit(moduleName: string, rowId: string, title: string, metadata: string[]): void {
@@ -174,6 +177,9 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
               onOpenDetail={openDetail}
               query={query}
               rows={filteredRows}
+              statusFilter={statusFilter}
+              clearStatusFilter={() => setStatusFilter(null)}
+              selectStatusFilter={setStatusFilter}
               setQuery={setQuery}
             />
           ) : null}
@@ -190,7 +196,7 @@ function DashboardHome({
   portal,
 }: {
   account: DemoAccount;
-  onOpenDestination: (page: string, rowId?: string) => void;
+  onOpenDestination: (page: string, rowId?: string, statusFilter?: DemoStatus) => void;
   onPrimaryAction: () => void;
   portal: Portal;
 }) {
@@ -211,7 +217,7 @@ function DashboardHome({
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {content.metrics.map((metric) => (
-          <button className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md" key={metric.label} onClick={() => onOpenDestination(metric.targetPage, metric.targetRecordId)} type="button">
+          <button className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md" key={metric.label} onClick={() => onOpenDestination(metric.targetPage, undefined, metric.statusFilter)} type="button">
             <p className="text-sm font-medium text-slate-500">{metric.label}</p>
             <p className="mt-3 text-3xl font-semibold tracking-tight">{metric.value}</p>
             <p className="mt-2 text-xs leading-5 text-slate-500">{metric.hint} · 点击查看</p>
@@ -251,6 +257,9 @@ function ModuleList({
   notice,
   onAction,
   onOpenDetail,
+  statusFilter,
+  clearStatusFilter,
+  selectStatusFilter,
   query,
   rows,
   setQuery,
@@ -260,10 +269,15 @@ function ModuleList({
   notice: string;
   onAction: (moduleName: string, rowId: string) => void;
   onOpenDetail: (moduleName: string, rowId: string) => void;
+  statusFilter: DemoStatus | null;
+  clearStatusFilter: () => void;
+  selectStatusFilter: (status: DemoStatus | null) => void;
   query: string;
   rows: DemoWorkspaceModule['rows'];
   setQuery: (query: string) => void;
 }) {
+  const availableStatuses = Array.from(new Set(module.rows.map((row) => row.status)));
+
   return (
     <>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -275,19 +289,36 @@ function ModuleList({
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{module.name}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">{module.description}</p>
         </div>
-        <input
-          aria-label={`搜索${module.name}`}
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200 sm:w-60"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索名称或信息"
-          value={query}
-        />
+        <div className="flex w-full gap-2 sm:w-auto">
+          <input aria-label={`搜索${module.name}`} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200 sm:w-60" onChange={(event) => setQuery(event.target.value)} placeholder="搜索名称或信息" value={query} />
+          {statusFilter ? <button className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" onClick={clearStatusFilter} type="button">清除筛选</button> : null}
+        </div>
       </div>
 
       {notice ? <p aria-live="polite" className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">{notice}</p> : null}
 
+      <div aria-label={`${module.name}状态筛选`} className="mt-6 flex flex-wrap gap-2">
+        <button
+          className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${statusFilter === null ? `${content.accent} text-white` : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'}`}
+          onClick={() => selectStatusFilter(null)}
+          type="button"
+        >
+          全部
+        </button>
+        {availableStatuses.map((status) => (
+          <button
+            className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${statusFilter === status ? `${content.accent} text-white` : `${statusPresentation[status].className} hover:opacity-80`}`}
+            key={status}
+            onClick={() => selectStatusFilter(status)}
+            type="button"
+          >
+            {statusPresentation[status].title}
+          </button>
+        ))}
+      </div>
+
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4 text-sm text-slate-500">共 {rows.length} 条演示记录</div>
+        <div className="border-b border-slate-100 px-5 py-4 text-sm text-slate-500">{statusFilter ? `筛选：${statusPresentation[statusFilter].title} · ` : ''}共 {rows.length} 条演示记录</div>
         {rows.length === 0 ? (
           <div className="px-5 py-16 text-center">
             <p className="font-medium">没有匹配的记录</p>
