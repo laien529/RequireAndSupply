@@ -13,6 +13,8 @@ import {
 } from '../organizations/organizations.service.js';
 import {
   assertApplicationSelectable,
+  assertApplicationRejectable,
+  assertApplicationReopenable,
   assertApplicationWithdrawable,
   assertCapacityAvailable,
   assertInvitationRespondable,
@@ -20,6 +22,12 @@ import {
   assertTaskRecruiting,
   type ApplicationState,
   type InvitationState,
+  assertMcnProjectApplicationReopenable,
+  assertMcnProjectApplicationReviewable,
+  assertMcnProjectApplicationRole,
+  assertCampaignAvailableForMcnAssociation,
+  type McnProjectApplicationRole,
+  type McnProjectApplicationState,
 } from './applications.policy.js';
 
 interface TaskRow extends QueryResultRow {
@@ -35,6 +43,22 @@ interface ApplicationRow extends QueryResultRow {
   task_id: string;
   creator_organization_id: string;
   status: ApplicationState;
+  version: number;
+  rejection_reason: string | null;
+}
+interface CampaignRow extends QueryResultRow {
+  id: string;
+  owner_organization_id: string;
+  status: string;
+  version: number;
+}
+interface McnProjectApplicationRow extends QueryResultRow {
+  id: string;
+  campaign_id: string;
+  mcn_organization_id: string;
+  requested_role: McnProjectApplicationRole;
+  status: McnProjectApplicationState;
+  rejection_reason: string | null;
   version: number;
 }
 interface InvitationRow extends QueryResultRow {
@@ -55,6 +79,21 @@ export interface ApplicationDto {
   creatorOrganizationId: string;
   status: ApplicationState;
   version: number;
+  rejectionReason: string | null;
+}
+export interface McnProjectApplicationDto {
+  id: string;
+  campaignId: string;
+  mcnOrganizationId: string;
+  requestedRole: McnProjectApplicationRole;
+  status: McnProjectApplicationState;
+  rejectionReason: string | null;
+  version: number;
+}
+export interface McnProjectApplicationListItem extends McnProjectApplicationDto {
+  campaignTitle: string;
+  campaignStatus: string;
+  updatedAt: string;
 }
 export interface InvitationDto {
   id: string;
@@ -155,7 +194,7 @@ export class ApplicationsService {
       assertExpectedVersion(task.version, input.expectedTaskVersion);
       assertTaskRecruiting(task.status);
       const found = await tx.query<ApplicationRow>(
-        `SELECT id, task_id, creator_organization_id, status::text, version
+        `SELECT id, task_id, creator_organization_id, status::text, version, rejection_reason
          FROM applications WHERE task_id = $1 AND creator_organization_id = $2 FOR UPDATE`,
         [input.taskId, input.context.organizationId],
       );
@@ -167,7 +206,7 @@ export class ApplicationsService {
         const inserted = await tx.query<ApplicationRow>(
           `INSERT INTO applications (id, task_id, creator_organization_id, status)
            VALUES ($1, $2, $3, 'APPLIED')
-           RETURNING id, task_id, creator_organization_id, status::text, version`,
+           RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
           [randomUUID(), input.taskId, input.context.organizationId],
         );
         application = required(inserted.rows[0], 'APPLICATION_CREATE_FAILED');
@@ -180,7 +219,7 @@ export class ApplicationsService {
         const reopened = await tx.query<ApplicationRow>(
           `UPDATE applications SET status = 'APPLIED', version = version + 1, updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
-           RETURNING id, task_id, creator_organization_id, status::text, version`,
+           RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
           [existing.id],
         );
         application = required(reopened.rows[0], 'APPLICATION_REOPEN_FAILED');
@@ -228,7 +267,7 @@ export class ApplicationsService {
       const updated = await tx.query<ApplicationRow>(
         `UPDATE applications SET status = 'WITHDRAWN', version = version + 1, updated_at = CURRENT_TIMESTAMP
          WHERE id = $1
-         RETURNING id, task_id, creator_organization_id, status::text, version`,
+         RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
         [application.id],
       );
       const response = toApplicationDto(required(updated.rows[0], 'APPLICATION_WITHDRAW_FAILED'));
@@ -423,7 +462,7 @@ export class ApplicationsService {
       const changedApplication = await tx.query<ApplicationRow>(
         `UPDATE applications SET status = 'SELECTED', version = version + 1, updated_at = CURRENT_TIMESTAMP
          WHERE id = $1
-         RETURNING id, task_id, creator_organization_id, status::text, version`,
+         RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
         [application.id],
       );
       const selectedApplication = required(
@@ -493,6 +532,233 @@ export class ApplicationsService {
     });
   }
 
+  public async rejectApplication(
+    input: ActionInput & {
+      taskId: string;
+      applicationId: string;
+      expectedTaskVersion: number;
+      expectedApplicationVersion: number;
+      reason: string;
+    },
+  ): Promise<ApplicationDto> {
+    requireBrandContext(input.context);
+    const scope = `application.reject:${input.taskId}:${input.applicationId}`;
+    const requestHash = hashRequest({ ...input, actor: undefined, context: undefined, traceId: undefined, idempotencyKey: undefined });
+    return this.database.transaction(async (tx) => {
+      const replay = await readIdempotency<ApplicationDto>(tx, scope, input.idempotencyKey, requestHash);
+      if (replay) return replay;
+      const task = await taskForUpdate(tx, input.taskId);
+      requireBrandOwner(task, input.context.organizationId);
+      assertExpectedVersion(task.version, input.expectedTaskVersion);
+      assertTaskRecruiting(task.status);
+      const application = await applicationForUpdate(tx, input.applicationId);
+      if (application.task_id !== task.id) throw conflict('APPLICATION_TASK_MISMATCH', '申请不属于目标任务');
+      assertExpectedVersion(application.version, input.expectedApplicationVersion);
+      assertApplicationRejectable(application.status);
+      const updated = await tx.query<ApplicationRow>(
+        `UPDATE applications
+         SET status = 'REJECTED', rejection_reason = $2, version = version + 1, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
+        [application.id, input.reason],
+      );
+      const response = toApplicationDto(required(updated.rows[0], 'APPLICATION_REJECT_FAILED'));
+      await event(tx, input, response.id, response.version, 'application.rejected', 'application.reject',
+        { taskId: task.id, reason: input.reason }, scope, requestHash, response);
+      return response;
+    });
+  }
+
+  public async reopenApplication(
+    input: ActionInput & {
+      taskId: string;
+      applicationId: string;
+      expectedTaskVersion: number;
+      expectedApplicationVersion: number;
+    },
+  ): Promise<ApplicationDto> {
+    requireBrandContext(input.context);
+    const scope = `application.reopen:${input.taskId}:${input.applicationId}`;
+    const requestHash = hashRequest({ ...input, actor: undefined, context: undefined, traceId: undefined, idempotencyKey: undefined });
+    return this.database.transaction(async (tx) => {
+      const replay = await readIdempotency<ApplicationDto>(tx, scope, input.idempotencyKey, requestHash);
+      if (replay) return replay;
+      const task = await taskForUpdate(tx, input.taskId);
+      requireBrandOwner(task, input.context.organizationId);
+      assertExpectedVersion(task.version, input.expectedTaskVersion);
+      assertTaskRecruiting(task.status);
+      const application = await applicationForUpdate(tx, input.applicationId);
+      if (application.task_id !== task.id) throw conflict('APPLICATION_TASK_MISMATCH', '申请不属于目标任务');
+      assertExpectedVersion(application.version, input.expectedApplicationVersion);
+      assertApplicationReopenable(application.status);
+      const updated = await tx.query<ApplicationRow>(
+        `UPDATE applications SET status = 'APPLIED', version = version + 1, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
+        [application.id],
+      );
+      const response = toApplicationDto(required(updated.rows[0], 'APPLICATION_REOPEN_FAILED'));
+      await event(tx, input, response.id, response.version, 'application.reopened', 'application.reopen',
+        { taskId: task.id, reopenedFromRejectionReason: application.rejection_reason }, scope, requestHash, response);
+      return response;
+    });
+  }
+
+  public async applyToCampaign(
+    input: ActionInput & { campaignId: string; expectedCampaignVersion: number; requestedRole: McnProjectApplicationRole },
+  ): Promise<McnProjectApplicationDto> {
+    requireMcnContext(input.context);
+    assertMcnProjectApplicationRole(input.requestedRole);
+    const scope = `mcn-project-application.apply:${input.campaignId}:${input.context.organizationId}`;
+    const requestHash = hashRequest({ campaignId: input.campaignId, expectedCampaignVersion: input.expectedCampaignVersion, requestedRole: input.requestedRole });
+    return this.database.transaction(async (tx) => {
+      const replay = await readIdempotency<McnProjectApplicationDto>(tx, scope, input.idempotencyKey, requestHash);
+      if (replay) return replay;
+      const campaign = await campaignForUpdate(tx, input.campaignId);
+      assertExpectedVersion(campaign.version, input.expectedCampaignVersion);
+      assertCampaignRecruiting(campaign.status);
+      await assertCampaignEscrowedForMcnAssociation(tx, campaign.id);
+      const associated = await tx.query<QueryResultRow>(
+        `SELECT id FROM campaign_participants
+         WHERE campaign_id = $1 AND role IN ('MCN_OPERATOR', 'MCN_SUPPLIER') LIMIT 1 FOR UPDATE`,
+        [campaign.id],
+      );
+      if (associated.rows[0]) throw conflict('CAMPAIGN_ALREADY_ASSOCIATED_WITH_MCN', '项目已关联其他服务商');
+      const found = await tx.query<McnProjectApplicationRow>(
+        `SELECT id, campaign_id, mcn_organization_id, requested_role::text, status::text, rejection_reason, version
+         FROM mcn_project_applications WHERE campaign_id = $1 AND mcn_organization_id = $2 FOR UPDATE`,
+        [campaign.id, input.context.organizationId],
+      );
+      const existing = found.rows[0];
+      if (existing) {
+        if (existing.status === 'REJECTED') throw conflict('MCN_PROJECT_APPLICATION_REJECTED_REOPEN_REQUIRED', '申请已被驳回，请联系商家重开后再继续');
+        throw conflict('MCN_PROJECT_APPLICATION_ALREADY_EXISTS', '该项目已有服务商申请');
+      }
+      const inserted = await tx.query<McnProjectApplicationRow>(
+        `INSERT INTO mcn_project_applications (id, campaign_id, mcn_organization_id, requested_role, created_by_user_id)
+         VALUES ($1, $2, $3, $4::"CampaignParticipantRole", $5)
+         RETURNING id, campaign_id, mcn_organization_id, requested_role::text, status::text, rejection_reason, version`,
+        [randomUUID(), campaign.id, input.context.organizationId, input.requestedRole, input.actor.userId],
+      );
+      const response = toMcnProjectApplicationDto(required(inserted.rows[0], 'MCN_PROJECT_APPLICATION_CREATE_FAILED'));
+      await event(tx, input, response.id, response.version, 'mcn-project-application.submitted', 'mcn-project-application.submit',
+        { campaignId: campaign.id, requestedRole: response.requestedRole }, scope, requestHash, response);
+      return response;
+    });
+  }
+
+  public async listMyMcnProjectApplications(
+    context: OrganizationContext,
+    limit: number,
+  ): Promise<McnProjectApplicationListItem[]> {
+    requireMcnContext(context);
+    const result = await this.database.query<McnProjectApplicationRow & { campaign_title: string; campaign_status: string; updated_at: Date }>(
+      `SELECT a.id, a.campaign_id, a.mcn_organization_id, a.requested_role::text, a.status::text,
+              a.rejection_reason, a.version, a.updated_at, c.title AS campaign_title, c.status::text AS campaign_status
+       FROM mcn_project_applications a
+       JOIN campaigns c ON c.id = a.campaign_id
+       WHERE a.mcn_organization_id = $1
+       ORDER BY a.updated_at DESC
+       LIMIT $2`,
+      [context.organizationId, limit],
+    );
+    return result.rows.map((row) => ({
+      ...toMcnProjectApplicationDto(row),
+      campaignTitle: row.campaign_title,
+      campaignStatus: row.campaign_status,
+      updatedAt: row.updated_at.toISOString(),
+    }));
+  }
+
+  public async approveMcnProjectApplication(
+    input: ActionInput & { campaignId: string; applicationId: string; expectedCampaignVersion: number; expectedApplicationVersion: number },
+  ): Promise<McnProjectApplicationDto> {
+    return this.reviewMcnProjectApplication(input, 'APPROVED');
+  }
+
+  public async rejectMcnProjectApplication(
+    input: ActionInput & { campaignId: string; applicationId: string; expectedCampaignVersion: number; expectedApplicationVersion: number; reason: string },
+  ): Promise<McnProjectApplicationDto> {
+    return this.reviewMcnProjectApplication(input, 'REJECTED');
+  }
+
+  public async reopenMcnProjectApplication(
+    input: ActionInput & { campaignId: string; applicationId: string; expectedCampaignVersion: number; expectedApplicationVersion: number },
+  ): Promise<McnProjectApplicationDto> {
+    requireBrandContext(input.context);
+    const scope = `mcn-project-application.reopen:${input.campaignId}:${input.applicationId}`;
+    const requestHash = hashRequest({ campaignId: input.campaignId, applicationId: input.applicationId, expectedCampaignVersion: input.expectedCampaignVersion, expectedApplicationVersion: input.expectedApplicationVersion });
+    return this.database.transaction(async (tx) => {
+      const replay = await readIdempotency<McnProjectApplicationDto>(tx, scope, input.idempotencyKey, requestHash);
+      if (replay) return replay;
+      const campaign = await campaignForUpdate(tx, input.campaignId);
+      requireCampaignOwner(campaign, input.context.organizationId);
+      assertExpectedVersion(campaign.version, input.expectedCampaignVersion);
+      assertCampaignRecruiting(campaign.status);
+      const application = await mcnProjectApplicationForUpdate(tx, input.applicationId);
+      if (application.campaign_id !== campaign.id) throw conflict('MCN_PROJECT_APPLICATION_CAMPAIGN_MISMATCH', '申请不属于目标项目');
+      assertExpectedVersion(application.version, input.expectedApplicationVersion);
+      assertMcnProjectApplicationReopenable(application.status);
+      const updated = await tx.query<McnProjectApplicationRow>(
+        `UPDATE mcn_project_applications SET status = 'PENDING_REVIEW', version = version + 1, updated_at = CURRENT_TIMESTAMP, reviewed_by_user_id = $2
+         WHERE id = $1
+         RETURNING id, campaign_id, mcn_organization_id, requested_role::text, status::text, rejection_reason, version`,
+        [application.id, input.actor.userId],
+      );
+      const response = toMcnProjectApplicationDto(required(updated.rows[0], 'MCN_PROJECT_APPLICATION_REOPEN_FAILED'));
+      await event(tx, input, response.id, response.version, 'mcn-project-application.reopened', 'mcn-project-application.reopen',
+        { campaignId: campaign.id, reopenedFromRejectionReason: application.rejection_reason }, scope, requestHash, response);
+      return response;
+    });
+  }
+
+  private async reviewMcnProjectApplication(
+    input: ActionInput & { campaignId: string; applicationId: string; expectedCampaignVersion: number; expectedApplicationVersion: number; reason?: string },
+    decision: 'APPROVED' | 'REJECTED',
+  ): Promise<McnProjectApplicationDto> {
+    requireBrandContext(input.context);
+    const scope = `mcn-project-application.${decision.toLowerCase()}:${input.campaignId}:${input.applicationId}`;
+    const requestHash = hashRequest({ campaignId: input.campaignId, applicationId: input.applicationId, expectedCampaignVersion: input.expectedCampaignVersion, expectedApplicationVersion: input.expectedApplicationVersion, decision, reason: input.reason });
+    return this.database.transaction(async (tx) => {
+      const replay = await readIdempotency<McnProjectApplicationDto>(tx, scope, input.idempotencyKey, requestHash);
+      if (replay) return replay;
+      const campaign = await campaignForUpdate(tx, input.campaignId);
+      requireCampaignOwner(campaign, input.context.organizationId);
+      assertExpectedVersion(campaign.version, input.expectedCampaignVersion);
+      assertCampaignRecruiting(campaign.status);
+      const application = await mcnProjectApplicationForUpdate(tx, input.applicationId);
+      if (application.campaign_id !== campaign.id) throw conflict('MCN_PROJECT_APPLICATION_CAMPAIGN_MISMATCH', '申请不属于目标项目');
+      assertExpectedVersion(application.version, input.expectedApplicationVersion);
+      assertMcnProjectApplicationReviewable(application.status);
+      if (decision === 'APPROVED') {
+        await assertCampaignEscrowedForMcnAssociation(tx, campaign.id);
+        const participant = await tx.query<QueryResultRow>(
+          `SELECT id FROM campaign_participants WHERE campaign_id = $1 AND role IN ('MCN_OPERATOR', 'MCN_SUPPLIER') LIMIT 1 FOR UPDATE`,
+          [campaign.id],
+        );
+        if (participant.rows[0]) throw conflict('CAMPAIGN_ALREADY_ASSOCIATED_WITH_MCN', '项目已关联其他服务商');
+        await tx.query(
+          `INSERT INTO campaign_participants (id, campaign_id, organization_id, role)
+           VALUES ($1, $2, $3, $4::"CampaignParticipantRole")`,
+          [randomUUID(), campaign.id, application.mcn_organization_id, application.requested_role],
+        );
+        await tx.query(`UPDATE campaigns SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [campaign.id]);
+      }
+      const updated = await tx.query<McnProjectApplicationRow>(
+        `UPDATE mcn_project_applications
+         SET status = $2::"McnProjectApplicationStatus", rejection_reason = $3, reviewed_by_user_id = $4, version = version + 1, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING id, campaign_id, mcn_organization_id, requested_role::text, status::text, rejection_reason, version`,
+        [application.id, decision, decision === 'REJECTED' ? input.reason : null, input.actor.userId],
+      );
+      const response = toMcnProjectApplicationDto(required(updated.rows[0], 'MCN_PROJECT_APPLICATION_REVIEW_FAILED'));
+      await event(tx, input, response.id, response.version,
+        `mcn-project-application.${decision.toLowerCase()}`, `mcn-project-application.${decision.toLowerCase()}`,
+        { campaignId: campaign.id, decision, requestedRole: response.requestedRole, reason: input.reason ?? null }, scope, requestHash, response);
+      return response;
+    });
+  }
+
   private async respondToInvitation(
     input: ActionInput & { invitationId: string; expectedVersion: number },
     status: 'ACCEPTED',
@@ -522,7 +788,7 @@ export class ApplicationsService {
       );
       const accepted = required(updated.rows[0], 'INVITATION_ACCEPT_FAILED');
       const appFound = await tx.query<ApplicationRow>(
-        `SELECT id, task_id, creator_organization_id, status::text, version
+        `SELECT id, task_id, creator_organization_id, status::text, version, rejection_reason
          FROM applications WHERE task_id = $1 AND creator_organization_id = $2 FOR UPDATE`,
         [accepted.task_id, accepted.creator_organization_id],
       );
@@ -532,7 +798,7 @@ export class ApplicationsService {
         const inserted = await tx.query<ApplicationRow>(
           `INSERT INTO applications (id, task_id, creator_organization_id, status)
            VALUES ($1, $2, $3, 'APPLIED')
-           RETURNING id, task_id, creator_organization_id, status::text, version`,
+           RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
           [randomUUID(), accepted.task_id, accepted.creator_organization_id],
         );
         application = required(inserted.rows[0], 'INVITATION_APPLICATION_CREATE_FAILED');
@@ -540,7 +806,7 @@ export class ApplicationsService {
         const reopened = await tx.query<ApplicationRow>(
           `UPDATE applications SET status = 'APPLIED', version = version + 1, updated_at = CURRENT_TIMESTAMP
            WHERE id = $1
-           RETURNING id, task_id, creator_organization_id, status::text, version`,
+           RETURNING id, task_id, creator_organization_id, status::text, version, rejection_reason`,
           [existing.id],
         );
         application = required(reopened.rows[0], 'INVITATION_APPLICATION_REOPEN_FAILED');
@@ -592,10 +858,45 @@ async function applicationForUpdate(
   applicationId: string,
 ): Promise<ApplicationRow> {
   const found = await tx.query<ApplicationRow>(
-    `SELECT id, task_id, creator_organization_id, status::text, version FROM applications WHERE id = $1 FOR UPDATE`,
+    `SELECT id, task_id, creator_organization_id, status::text, version, rejection_reason FROM applications WHERE id = $1 FOR UPDATE`,
     [applicationId],
   );
   return required(found.rows[0], 'APPLICATION_NOT_FOUND', 404);
+}
+async function campaignForUpdate(tx: SqlExecutor, campaignId: string): Promise<CampaignRow> {
+  const found = await tx.query<CampaignRow>(
+    `SELECT id, owner_organization_id, status::text, version FROM campaigns WHERE id = $1 FOR UPDATE`,
+    [campaignId],
+  );
+  return required(found.rows[0], 'CAMPAIGN_NOT_FOUND', 404);
+}
+async function assertCampaignEscrowedForMcnAssociation(
+  tx: SqlExecutor,
+  campaignId: string,
+): Promise<void> {
+  const fundedTask = await tx.query<QueryResultRow>(
+    `SELECT t.id
+     FROM tasks t
+     JOIN escrow_balances e ON e.task_id = t.id
+     WHERE t.campaign_id = $1
+       AND t.status = 'RECRUITING'
+       AND e.funded_amount_minor > e.released_amount_minor + e.refunded_amount_minor
+     LIMIT 1
+     FOR UPDATE OF t, e`,
+    [campaignId],
+  );
+  assertCampaignAvailableForMcnAssociation(Boolean(fundedTask.rows[0]));
+}
+async function mcnProjectApplicationForUpdate(
+  tx: SqlExecutor,
+  applicationId: string,
+): Promise<McnProjectApplicationRow> {
+  const found = await tx.query<McnProjectApplicationRow>(
+    `SELECT id, campaign_id, mcn_organization_id, requested_role::text, status::text, rejection_reason, version
+     FROM mcn_project_applications WHERE id = $1 FOR UPDATE`,
+    [applicationId],
+  );
+  return required(found.rows[0], 'MCN_PROJECT_APPLICATION_NOT_FOUND', 404);
 }
 async function invitationForUpdate(tx: SqlExecutor, invitationId: string): Promise<InvitationRow> {
   const found = await tx.query<InvitationRow>(
@@ -632,9 +933,26 @@ function requireBrandContext(context: OrganizationContext): void {
       status: 403,
     });
 }
+function requireMcnContext(context: OrganizationContext): void {
+  if (context.organizationType !== 'MCN')
+    throw new DomainError({
+      code: 'MCN_ORGANIZATION_REQUIRED',
+      title: '此操作需要服务商组织上下文',
+      status: 403,
+    });
+}
 function requireBrandOwner(task: TaskRow, organizationId: string): void {
   if (task.owner_organization_id !== organizationId)
     throw new DomainError({ code: 'TASK_ACCESS_DENIED', title: '无权管理该任务', status: 403 });
+}
+function requireCampaignOwner(campaign: CampaignRow, organizationId: string): void {
+  if (campaign.owner_organization_id !== organizationId)
+    throw new DomainError({ code: 'CAMPAIGN_ACCESS_DENIED', title: '无权管理该项目', status: 403 });
+}
+function assertCampaignRecruiting(status: string): void {
+  if (status !== 'RECRUITING') {
+    throw conflict('CAMPAIGN_NOT_RECRUITING', '项目当前未开放招募');
+  }
 }
 function requireCreatorOwnership(creatorOrganizationId: string, organizationId: string): void {
   if (creatorOrganizationId !== organizationId)
@@ -657,6 +975,18 @@ function toApplicationDto(row: ApplicationRow): ApplicationDto {
     taskId: row.task_id,
     creatorOrganizationId: row.creator_organization_id,
     status: row.status,
+    version: row.version,
+    rejectionReason: row.rejection_reason,
+  };
+}
+function toMcnProjectApplicationDto(row: McnProjectApplicationRow): McnProjectApplicationDto {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    mcnOrganizationId: row.mcn_organization_id,
+    requestedRole: row.requested_role,
+    status: row.status,
+    rejectionReason: row.rejection_reason,
     version: row.version,
   };
 }
@@ -686,9 +1016,11 @@ async function event(
     eventType,
     aggregateType: eventType.startsWith('collaboration.')
       ? 'Collaboration'
-      : eventType.startsWith('application.')
-        ? 'Application'
-        : 'Invitation',
+      : eventType.startsWith('mcn-project-application.')
+        ? 'McnProjectApplication'
+        : eventType.startsWith('application.')
+          ? 'Application'
+          : 'Invitation',
     aggregateId,
     aggregateVersion,
     actorUserId: input.actor.userId,

@@ -112,6 +112,50 @@ paths:
         ]
       responses:
         { '200': { description: Rule revised }, '409': { $ref: '#/components/responses/ApiError' } }
+  /mcn/creator-records:
+    get:
+      summary: List private creator records and their manual assessment history for the active MCN
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }]
+      responses: { '200': { description: Private creator roster } }
+    post:
+      summary: Create a private creator record; a platform creator account is optional
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateMcnCreatorRecordRequest' } } }
+      responses: { '201': { description: Record created }, '409': { $ref: '#/components/responses/ApiError' } }
+  /mcn/creator-records/{recordId}/assessments:
+    post:
+      summary: Append a private manual creator assessment with a mandatory reason
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateMcnCreatorAssessmentRequest' } } }
+      responses: { '201': { description: Append-only assessment recorded }, '409': { $ref: '#/components/responses/ApiError' } }
+  /mcn/creator-records/{recordId}/archive:
+    post:
+      summary: Archive a private creator record; historical assessments remain readable
+      security: [{ bearerAuth: [] }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/OrganizationId' },
+          { $ref: '#/components/parameters/IdempotencyKey' },
+        ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExpectedVersionRequest' } } }
+      responses: { '200': { description: Record archived }, '409': { $ref: '#/components/responses/ApiError' } }
   /campaigns/{campaignId}/participants:
     post:
       summary: Add an explicit campaign participant role with expectedVersion
@@ -168,5 +212,26 @@ components:
         currency: { type: string, pattern: '^[A-Z]{3}$' }
         effectiveFrom: { type: string, format: date-time }
         effectiveTo: { type: string, format: date-time }
+    ExpectedVersionRequest:
+      type: object
+      required: [expectedVersion]
+      properties: { expectedVersion: { type: integer, minimum: 1 } }
+    CreateMcnCreatorRecordRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        creatorOrganizationId: { type: string, format: uuid, description: Optional active CREATOR organization link }
+        contactReference: { type: string, minLength: 1, maxLength: 200, description: Provider-private external contact reference }
+        profileNote: { type: string, minLength: 1, maxLength: 2000, description: Provider-private note }
+    CreateMcnCreatorAssessmentRequest:
+      allOf:
+        - $ref: '#/components/schemas/ExpectedVersionRequest'
+        - type: object
+          required: [tag, reason]
+          properties:
+            tag: { type: string, enum: [PREFERRED, CAUTION, NOT_RECOMMENDED] }
+            reason: { type: string, minLength: 1, maxLength: 1000 }
+            relatedCollaborationId: { type: string, format: uuid, description: Optional linked creator collaboration }
   responses:
     ApiError: { description: Stable API error response }

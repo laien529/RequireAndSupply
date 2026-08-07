@@ -98,6 +98,10 @@ GET  /mcn/creator-relations
 POST /mcn/creator-relations/:id/activate
 POST /mcn/creator-relations/:id/suspend
 POST /mcn/creator-relations/:id/terminate
+GET  /mcn/creator-records
+POST /mcn/creator-records
+POST /mcn/creator-records/:id/assessments
+POST /mcn/creator-records/:id/archive
 GET  /collaborations/:id/commercial-preview
 POST /collaborations/:id/commercial-preview
 GET  /settlements/:id
@@ -108,6 +112,8 @@ GET  /mcn/income
 创建/更新关系时使用明确动作，费率用 `rateBasisPoints`。
 
 Phase 1 额外提供 `POST /mcn/creator-relations/:id/revise-default-fee-rule`，并且只允许在 `DRAFT` 中执行。该配置的响应始终标记为 `quoteInputOnly: true`；它绝不是结算或历史合作的读取源。
+
+`/mcn/creator-records` 是服务商私有达人档案。档案可选择关联已注册的达人组织，也可只保存服务商维护的外部达人资料；外部达人不会因此成为平台用户，也不能直接创建平台内 Collaboration。每个评估通过 `POST /mcn/creator-records/:id/assessments` 追加，必须携带人工 `tag` 和 `reason`，并记录操作者、时间与可选的关联合作；评估记录不可修改或删除。标签仅供所属 MCN 筛选使用，不是平台公共信誉或自动准入规则。
 
 ## Phase 3：市场与合作确认
 
@@ -120,12 +126,30 @@ POST /tasks/:taskId/invitations
 POST /invitations/:invitationId/accept
 POST /invitations/:invitationId/decline
 POST /tasks/:taskId/applications/:applicationId/select
+POST /tasks/:taskId/applications/:applicationId/reject
+POST /tasks/:taskId/applications/:applicationId/reopen
+POST /campaigns/:campaignId/mcn-project-applications
+POST /campaigns/:campaignId/mcn-project-applications/:applicationId/approve
+POST /campaigns/:campaignId/mcn-project-applications/:applicationId/reject
+POST /campaigns/:campaignId/mcn-project-applications/:applicationId/reopen
+GET  /mcn/project-applications
 POST /collaborations/:collaborationId/commercial-preview
 GET  /collaborations/:collaborationId/commercial-preview
 POST /collaborations/:collaborationId/accept
 ```
 
 完整请求/响应模式见 `docs/openapi/phase-3.yaml`。预览中的 `PriceItem` 依照保存的 `visibilityScope` 过滤；达人始终可见会降低其应收的项目。接受合作时客户端必须提交预览中的 `commercialVersionId`、commercial hash 与 requirement hash；后端在同一事务中重新验证 MCN 关系有效期和托管余额。
+
+### 申请审核与重开
+
+- 达人提交任务申请后状态为 `APPLIED`（已申请待审核）。商家通过既有的 `select` 动作选择达人，并创建 `SELECTED` 的合作，下一节点由达人确认合作。
+- 商家可用 `POST /tasks/:taskId/applications/:applicationId/reject` 驳回达人申请；请求必须有 `expectedTaskVersion`、`expectedApplicationVersion` 和不超过 1000 字的 `reason`。驳回后状态为 `REJECTED`，达人不能再次提交。
+- 只有项目所属商家可通过 `.../reopen` 将被驳回的达人申请恢复为 `APPLIED`；驳回理由及每次审核动作保留在操作日志与领域事件中。
+- 服务商对招募中的公开项目通过 `POST /campaigns/:campaignId/mcn-project-applications` 申请 `MCN_OPERATOR` 或 `MCN_SUPPLIER`。服务商申请绝不自动创建达人合作、托管或结算关系。
+- 服务商申请的状态为 `PENDING_REVIEW`、`APPROVED` 或 `REJECTED`。商家审核通过时才在同一事务中创建 `CampaignParticipant`；一旦已有服务商关联，其他服务商申请或审核通过都会返回 `CAMPAIGN_ALREADY_ASSOCIATED_WITH_MCN`。
+- 服务商端不展示商家资金托管状态，只展示项目预算和协作进度；但服务端会在提交服务商申请及审核通过时锁定任务与托管余额，只有至少一个招募中任务存在可用托管余额才允许公开或关联，否则返回 `CAMPAIGN_ESCROW_REQUIRED`。
+- 服务商申请被驳回必须携带理由，返回 `MCN_PROJECT_APPLICATION_REJECTED_REOPEN_REQUIRED`，不能由服务商重新提交；商家显式 `reopen` 后才恢复为待审核。线下电话或线上联系仅用于沟通，不绕过平台内的重开动作。
+- `GET /mcn/project-applications` 只返回当前服务商自己的申请及其项目标题、项目状态、审核状态和最近驳回理由，可作为“已申请待审核 / 审核不通过”列表的持久化数据源。
 
 ## Phase 4：提交与结构化审核
 

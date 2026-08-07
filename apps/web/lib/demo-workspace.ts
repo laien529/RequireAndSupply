@@ -2,12 +2,15 @@ import type { Portal } from './demo-accounts';
 
 export const DEMO_STATUSES = [
   'DRAFT',
+  'PENDING_FUNDING',
   'FUNDED',
   'PENDING_SELECTION',
   'PENDING_CONFIRMATION',
   'CONTENT_REVIEW',
   'REVISION_REQUIRED',
+  'PENDING_PUBLICATION',
   'PUBLISHED_VERIFIED',
+  'READY_FOR_MERCHANT_ACCEPTANCE',
   'ACCEPTANCE_PENDING',
   'SETTLEMENT_PENDING',
   'SETTLEMENT_PARTIAL',
@@ -21,12 +24,15 @@ export type DemoStatus = (typeof DEMO_STATUSES)[number];
 
 export const statusPresentation: Record<DemoStatus, { title: string; description: string; className: string }> = {
   DRAFT: { title: '待发布', description: '信息尚未对外发布。', className: 'bg-slate-100 text-slate-700' },
+  PENDING_FUNDING: { title: '待资金托管', description: '推广已发布，完成资金托管后才能招募达人。', className: 'bg-amber-50 text-amber-700' },
   FUNDED: { title: '资金已托管', description: '预算已锁定，可继续选择达人。', className: 'bg-emerald-50 text-emerald-700' },
   PENDING_SELECTION: { title: '待选择达人', description: '请确认合作人选。', className: 'bg-amber-50 text-amber-700' },
   PENDING_CONFIRMATION: { title: '待确认合作', description: '需确认需求快照与商业版本。', className: 'bg-violet-50 text-violet-700' },
   CONTENT_REVIEW: { title: '内容待审核', description: '需要通过结构化 Issue 审核。', className: 'bg-sky-50 text-sky-700' },
   REVISION_REQUIRED: { title: '待修改', description: '存在待解决的审核 Issue。', className: 'bg-rose-50 text-rose-700' },
+  PENDING_PUBLICATION: { title: '待发布', description: '内容审核已完成，当前等待达人按要求发布。', className: 'bg-violet-50 text-violet-700' },
   PUBLISHED_VERIFIED: { title: '发布已验证', description: '平台已验证客观发布事实。', className: 'bg-cyan-50 text-cyan-700' },
+  READY_FOR_MERCHANT_ACCEPTANCE: { title: '待提交商家验收', description: '项目执行已完成，服务商可提交商家进行项目级验收。', className: 'bg-violet-50 text-violet-700' },
   ACCEPTANCE_PENDING: { title: '待验收', description: '等待商家验收；争议时不自动验收。', className: 'bg-orange-50 text-orange-700' },
   SETTLEMENT_PENDING: { title: '待结算', description: '验收完成后等待结算。', className: 'bg-indigo-50 text-indigo-700' },
   SETTLEMENT_PARTIAL: { title: '部分结算', description: '仅失败收款方可单独重试。', className: 'bg-rose-50 text-rose-700' },
@@ -35,6 +41,130 @@ export const statusPresentation: Record<DemoStatus, { title: string; description
   INCOME_AVAILABLE: { title: '可结算', description: '收益已进入本期可结算范围。', className: 'bg-emerald-50 text-emerald-700' },
   READ: { title: '已读', description: '消息已处理。', className: 'bg-slate-100 text-slate-600' },
 };
+
+/**
+ * 推广列表优先提示商家下一步需要完成的节点，而不是重复展示刚刚完成的托管结果。
+ * 托管完成的事实仍在推广详情和流程中保留。
+ */
+export function pendingPromotionListStatus(status: DemoStatus): DemoStatus {
+  return status === 'FUNDED' ? 'PENDING_SELECTION' : status;
+}
+
+export type DemoPromotionSettings = {
+  attachments: DemoPromotionAttachment[];
+  budgetAmountMinor: string;
+  existingSelectedCreatorCount: number;
+  taskRequirements: PromotionTaskRequirements;
+  taskDescription: string;
+  targetCreatorCount: number;
+};
+
+export type DemoPromotionAttachment = {
+  id: string;
+  kind: 'image' | 'pdf' | 'office';
+  name: string;
+  previewUrl: string | null;
+  sizeBytes: number;
+};
+
+export const publicationPlatforms = ['小红书', '大众点评', '抖音', '高德', 'B站'] as const;
+export type PublicationPlatform = (typeof publicationPlatforms)[number];
+export type CollaborationType = '评价' | '笔记';
+export type NoteFormat = '图文' | '视频';
+
+export type PlatformTaskRequirement = {
+  collaborationTypes: CollaborationType[];
+  minimumImageCount: string;
+  minimumTextLength: string;
+  noteFormat: NoteFormat | null;
+  platform: PublicationPlatform;
+};
+
+export type PromotionTaskRequirements = {
+  platforms: PlatformTaskRequirement[];
+};
+
+export const unrestrictedPromotionTaskRequirements: PromotionTaskRequirements = { platforms: [] };
+
+export const promotionSettings: Record<string, DemoPromotionSettings> = {
+  'campaign-autumn': { budgetAmountMinor: '4800000', targetCreatorCount: 12, existingSelectedCreatorCount: 8, taskDescription: '', attachments: [], taskRequirements: unrestrictedPromotionTaskRequirements },
+  'campaign-summer': { budgetAmountMinor: '3000000', targetCreatorCount: 8, existingSelectedCreatorCount: 0, taskDescription: '', attachments: [], taskRequirements: unrestrictedPromotionTaskRequirements },
+  'campaign-home': { budgetAmountMinor: '1800000', targetCreatorCount: 6, existingSelectedCreatorCount: 5, taskDescription: '', attachments: [], taskRequirements: unrestrictedPromotionTaskRequirements },
+};
+
+export function clonePromotionSettings(settings: DemoPromotionSettings): DemoPromotionSettings {
+  return {
+    ...settings,
+    attachments: settings.attachments.map((attachment) => ({ ...attachment })),
+    taskRequirements: {
+      platforms: settings.taskRequirements.platforms.map((requirement) => ({ ...requirement, collaborationTypes: [...requirement.collaborationTypes] })),
+    },
+  };
+}
+
+export function amountMinorFromYuanInput(value: string): string | null {
+  const match = value.trim().match(/^([1-9][0-9]*)(?:\.([0-9]{1,2}))?$/);
+  if (!match) {
+    return null;
+  }
+  return (BigInt(match[1]!) * 100n + BigInt((match[2] ?? '').padEnd(2, '0') || '0')).toString();
+}
+
+export function yuanInputFromAmountMinor(amountMinor: string): string {
+  const amount = BigInt(amountMinor);
+  const yuan = amount / 100n;
+  const cents = amount % 100n;
+  return cents === 0n ? yuan.toString() : `${yuan}.${cents.toString().padStart(2, '0').replace(/0$/, '')}`;
+}
+
+export function isPositiveWholeNumber(value: string): boolean {
+  return /^[1-9][0-9]*$/.test(value.trim());
+}
+
+export function promotionSelectionSummary(selectedCreatorCount: number, targetCreatorCount: number): {
+  additionalCreatorCount: number;
+  isExpanded: boolean;
+} {
+  const additionalCreatorCount = Math.max(0, selectedCreatorCount - targetCreatorCount);
+  return { additionalCreatorCount, isExpanded: additionalCreatorCount > 0 };
+}
+
+export function promotionMetadata(
+  settings: DemoPromotionSettings,
+  selectedCreatorCount: number = settings.existingSelectedCreatorCount,
+): string[] {
+  const summary = promotionSelectionSummary(selectedCreatorCount, settings.targetCreatorCount);
+  return [
+    `预算 ${formatCnyAmountMinor(settings.budgetAmountMinor)}`,
+    `已选择 ${selectedCreatorCount} / 预设 ${settings.targetCreatorCount} 名额`,
+    summary.isExpanded ? `已扩充 ${summary.additionalCreatorCount} 位达人` : '达人选择上限等于预设人数',
+    ...(settings.taskDescription ? [`任务描述：${settings.taskDescription}`] : []),
+    ...(settings.attachments.length > 0 ? [`已上传 ${settings.attachments.length} 个附件`] : []),
+    ...taskRequirementMetadata(settings.taskRequirements),
+  ];
+}
+
+export function taskRequirementMetadata(requirements: PromotionTaskRequirements): string[] {
+  if (requirements.platforms.length === 0) {
+    return ['发布平台：不限'];
+  }
+  return requirements.platforms.map((requirement) => {
+    const collaboration = requirement.collaborationTypes.length === 0 ? '合作类型不限' : requirement.collaborationTypes.join(' / ');
+    const note = requirement.collaborationTypes.includes('笔记') ? `，笔记${requirement.noteFormat ?? '不限'}` : '';
+    const review = requirement.collaborationTypes.includes('评价')
+      ? `，评价图片${requirement.minimumImageCount || '不限'}、文字${requirement.minimumTextLength || '不限'}`
+      : '';
+    return `${requirement.platform}：${collaboration}${note}${review}`;
+  });
+}
+
+function formatCnyAmountMinor(amountMinor: string): string {
+  const amount = BigInt(amountMinor);
+  const yuan = amount / 100n;
+  const cents = amount % 100n;
+  const formattedYuan = yuan.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return cents === 0n ? `¥${formattedYuan}` : `¥${formattedYuan}.${cents.toString().padStart(2, '0')}`;
+}
 
 export type DemoWorkspaceRow = {
   actionLabel: string;
@@ -50,6 +180,97 @@ export type DemoWorkspaceModule = {
   description: string;
   name: string;
   rows: DemoWorkspaceRow[];
+};
+
+export type DemoCampaignApplication = {
+  appliedAt: string;
+  creatorName: string;
+  id: string;
+  metrics: string[];
+  profile: string;
+  source: '达人自主申请' | '商家邀约';
+  status: '待选择' | '已选择';
+};
+
+export type DemoCreatorLifecycle = 'ACTIVE' | 'DISABLED' | 'CANCELLED';
+
+export type DemoCreator = {
+  availability: string;
+  completionRate: number;
+  contentCategories: string[];
+  displayName: string;
+  followerCountLabel: string;
+  followerRange: '10-30万' | '30-50万' | '50万以上';
+  id: string;
+  lifecycle: DemoCreatorLifecycle;
+  managedByMcn: boolean;
+  platforms: Array<'抖音' | '小红书' | '视频号'>;
+  profile: string;
+  quotedPriceLabel: string;
+};
+
+export type CreatorListFilters = {
+  availability: '全部' | '本月可合作';
+  category: '全部' | '生活方式' | '穿搭' | '美妆' | '家居';
+  favoritesOnly: boolean;
+  followerRange: '全部' | DemoCreator['followerRange'];
+  managedByMcn: '全部' | 'MCN 签约' | '独立达人';
+  platform: '全部' | DemoCreator['platforms'][number];
+  query: string;
+};
+
+export const initialCreatorListFilters: CreatorListFilters = {
+  availability: '全部',
+  category: '全部',
+  favoritesOnly: false,
+  followerRange: '全部',
+  managedByMcn: '全部',
+  platform: '全部',
+  query: '',
+};
+
+export const platformCreators: DemoCreator[] = [
+  { id: 'creator-yu', displayName: '余小满', lifecycle: 'ACTIVE', profile: '生活方式创作者，擅长通勤穿搭短视频与真实体验分享。', contentCategories: ['生活方式', '穿搭'], platforms: ['抖音', '小红书'], followerCountLabel: '52.8 万粉丝', followerRange: '50万以上', completionRate: 98, quotedPriceLabel: '合作报价 ¥6,000', managedByMcn: false, availability: '8 月上旬可合作' },
+  { id: 'creator-lin', displayName: '林一', lifecycle: 'ACTIVE', profile: '穿搭创作者，由明澈 MCN 管理，适合通勤与服饰内容合作。', contentCategories: ['穿搭', '生活方式'], platforms: ['小红书', '视频号'], followerCountLabel: '18.6 万粉丝', followerRange: '10-30万', completionRate: 97, quotedPriceLabel: '合作报价 ¥4,500', managedByMcn: true, availability: '8 月中旬可合作' },
+  { id: 'creator-tang', displayName: '唐果', lifecycle: 'ACTIVE', profile: '美妆与通勤内容创作者，善于图文与短视频组合交付。', contentCategories: ['美妆', '生活方式'], platforms: ['抖音', '小红书'], followerCountLabel: '31.2 万粉丝', followerRange: '30-50万', completionRate: 96, quotedPriceLabel: '合作报价 ¥5,200', managedByMcn: false, availability: '8 月下旬可合作' },
+  { id: 'creator-zhou', displayName: '周末', lifecycle: 'ACTIVE', profile: '居家生活方式创作者，内容聚焦家居、收纳与日常好物。', contentCategories: ['家居', '生活方式'], platforms: ['小红书', '视频号'], followerCountLabel: '14.2 万粉丝', followerRange: '10-30万', completionRate: 99, quotedPriceLabel: '合作报价 ¥3,000', managedByMcn: false, availability: '本月可合作' },
+  { id: 'creator-qing', displayName: '青禾', lifecycle: 'ACTIVE', profile: '家居收纳内容创作者，提供稳定的图文内容交付。', contentCategories: ['家居'], platforms: ['小红书'], followerCountLabel: '22.1 万粉丝', followerRange: '10-30万', completionRate: 97, quotedPriceLabel: '合作报价 ¥4,000', managedByMcn: false, availability: '本月可合作' },
+  { id: 'creator-disabled', displayName: '停用达人（不展示）', lifecycle: 'DISABLED', profile: '仅用于验证筛选边界。', contentCategories: ['穿搭'], platforms: ['抖音'], followerCountLabel: '40 万粉丝', followerRange: '30-50万', completionRate: 90, quotedPriceLabel: '合作报价 ¥3,500', managedByMcn: false, availability: '本月可合作' },
+  { id: 'creator-cancelled', displayName: '已注销达人（不展示）', lifecycle: 'CANCELLED', profile: '仅用于验证筛选边界。', contentCategories: ['美妆'], platforms: ['小红书'], followerCountLabel: '60 万粉丝', followerRange: '50万以上', completionRate: 90, quotedPriceLabel: '合作报价 ¥5,000', managedByMcn: false, availability: '本月可合作' },
+];
+
+export function activeRegisteredCreators(creators: DemoCreator[] = platformCreators): DemoCreator[] {
+  return creators.filter((creator) => creator.lifecycle === 'ACTIVE');
+}
+
+export function filterActiveCreators(
+  filters: CreatorListFilters,
+  favoriteCreatorIds: string[],
+  creators: DemoCreator[] = platformCreators,
+): DemoCreator[] {
+  const normalizedQuery = filters.query.trim().toLocaleLowerCase();
+  return activeRegisteredCreators(creators).filter((creator) => {
+    const matchesQuery = !normalizedQuery || `${creator.displayName} ${creator.profile} ${creator.contentCategories.join(' ')}`.toLocaleLowerCase().includes(normalizedQuery);
+    const matchesCategory = filters.category === '全部' || creator.contentCategories.includes(filters.category);
+    const matchesPlatform = filters.platform === '全部' || creator.platforms.includes(filters.platform);
+    const matchesFollowers = filters.followerRange === '全部' || creator.followerRange === filters.followerRange;
+    const matchesMcn = filters.managedByMcn === '全部' || (filters.managedByMcn === 'MCN 签约' ? creator.managedByMcn : !creator.managedByMcn);
+    const matchesAvailability = filters.availability === '全部' || creator.availability.includes('本月可合作');
+    const matchesFavorites = !filters.favoritesOnly || favoriteCreatorIds.includes(creator.id);
+    return matchesQuery && matchesCategory && matchesPlatform && matchesFollowers && matchesMcn && matchesAvailability && matchesFavorites;
+  });
+}
+
+export const campaignApplications: Record<string, DemoCampaignApplication[]> = {
+  'campaign-autumn': [
+    { id: 'application-yu', creatorName: '余小满', profile: '生活方式创作者 · 擅长通勤穿搭短视频', metrics: ['52.8 万粉丝', '合作报价 ¥6,000', '完成率 98%'], appliedAt: '今天 09:18', source: '达人自主申请', status: '待选择' },
+    { id: 'application-lin', creatorName: '林一', profile: '穿搭创作者 · 明澈 MCN 签约达人', metrics: ['18.6 万粉丝', '合作报价 ¥4,500', '预计实收 ¥3,600'], appliedAt: '今天 08:42', source: '商家邀约', status: '待选择' },
+    { id: 'application-tang', creatorName: '唐果', profile: '美妆与通勤内容创作者', metrics: ['31.2 万粉丝', '合作报价 ¥5,200', '完成率 96%'], appliedAt: '昨天 17:10', source: '达人自主申请', status: '待选择' },
+  ],
+  'campaign-home': [
+    { id: 'application-zhou', creatorName: '周末', profile: '居家生活方式创作者', metrics: ['14.2 万粉丝', '合作报价 ¥3,000', '完成率 99%'], appliedAt: '昨天 10:20', source: '达人自主申请', status: '待选择' },
+    { id: 'application-qing', creatorName: '青禾', profile: '家居收纳内容创作者', metrics: ['22.1 万粉丝', '合作报价 ¥4,000', '完成率 97%'], appliedAt: '7 月 28 日', source: '达人自主申请', status: '待选择' },
+  ],
 };
 
 const row = (
@@ -68,9 +289,9 @@ export const portalModules: Record<Portal, DemoWorkspaceModule[]> = {
       name: '推广',
       description: '创建、发布并跟进每个推广的名额、预算和申请情况。',
       rows: [
-        row('campaign-autumn', '秋日焕新穿搭推广', 'FUNDED', ['预算 ¥48,000', '8 / 12 个名额', '28 份申请'], '今天 10:20', '查看申请'),
-        row('campaign-summer', '夏日通勤防晒推广', 'DRAFT', ['预算 ¥30,000', '0 / 8 个名额', '需求待完善'], '昨天 16:40', '继续编辑'),
-        row('campaign-home', '周末居家好物推广', 'PENDING_SELECTION', ['预算 ¥18,000', '5 / 6 个名额', '预算已托管'], '7 月 28 日', '选择达人', 'PENDING_CONFIRMATION'),
+        row('campaign-autumn', '秋日焕新穿搭推广', 'FUNDED', promotionMetadata(promotionSettings['campaign-autumn']!), '今天 10:20', '选择达人'),
+        row('campaign-summer', '夏日通勤防晒推广', 'DRAFT', promotionMetadata(promotionSettings['campaign-summer']!), '昨天 16:40', '继续编辑'),
+        row('campaign-home', '周末居家好物推广', 'PENDING_SELECTION', promotionMetadata(promotionSettings['campaign-home']!), '7 月 28 日', '选择达人', 'PENDING_CONFIRMATION'),
       ],
     },
     {
@@ -84,12 +305,10 @@ export const portalModules: Record<Portal, DemoWorkspaceModule[]> = {
     },
     {
       name: '达人',
-      description: '浏览候选达人、历史合作和当前可用档期。',
-      rows: [
-        row('creator-yu', '余小满', 'ACTIVE', ['生活方式 · 52.8 万粉丝', '合作完成率 98%', '可档期 8 月上旬'], '今天 09:00', '邀请合作'),
-        row('creator-lin', '林一', 'ACTIVE', ['穿搭 · 18.6 万粉丝', '由 明澈 MCN 管理', '可档期 8 月中旬'], '昨天 17:10', '查看资料'),
-        row('creator-tang', '唐果', 'ACTIVE', ['美妆 · 31.2 万粉丝', '合作完成率 96%', '可档期 8 月下旬'], '7 月 28 日', '查看资料'),
-      ],
+      description: '浏览平台全部已注册且生效的达人，并按合作需求筛选。',
+      // 商家端达人页由 platformCreators 驱动；不能复用通用工作台行操作，
+      // 否则会错误露出“邀请合作”或重复的“查看资料”按钮。
+      rows: [],
     },
     {
       name: '资金',
@@ -127,6 +346,13 @@ export const portalModules: Record<Portal, DemoWorkspaceModule[]> = {
         row('task-1', '夏日通勤防晒推广', 'FUNDED', ['合作报价 ¥5,000', '图文 + 短视频', '截止 8 月 6 日'], '今天 10:12', '查看任务'),
         row('task-2', '秋日焕新穿搭推广', 'FUNDED', ['合作报价 ¥6,000', '短视频', '8 月 3 日截止申请'], '今天 09:50', '申请合作', 'PENDING_SELECTION'),
         row('task-3', '周末居家好物推广', 'PENDING_SELECTION', ['合作报价 ¥4,500', '图文', '可选 MCN 服务'], '昨天 18:20', '查看任务'),
+      ],
+    },
+    {
+      name: '合作邀请',
+      description: '查看商家主动发起的合作邀请；接受前须确认需求快照和商业版本。',
+      rows: [
+        row('creator-invitation-lin', 'Demo Brand 邀请你参与秋日焕新穿搭推广', 'PENDING_CONFIRMATION', ['来源：商家邀约', '合作报价 ¥4,500', 'MCN 佣金 ¥900', '预计实收 ¥3,600'], '今天 08:42', '接受邀请', 'CONTENT_REVIEW'),
       ],
     },
     {
@@ -176,26 +402,35 @@ export const portalModules: Record<Portal, DemoWorkspaceModule[]> = {
   ],
   mcn: [
     {
-      name: '项目',
-      description: '跟进 MCN 参与的项目和达人供给进度。',
+      name: '商业项目',
+      description: '跟进 MCN 参与的商业项目和达人供给进度。',
       rows: [
-        row('mcn-project-1', '秋日焕新穿搭推广', 'FUNDED', ['商家：星河品牌', '供给达人 4 位', '服务费 ¥2,000'], '今天 10:20', '查看项目'),
+        row('mcn-proj-publish-1', '秋季保湿特润霜新品首发', 'PENDING_PUBLICATION', ['商家：极光美妆', '项目预算 ¥22,000', '达人待发布内容'], '今天 08:30', '查看商业项目'),
+        row('mcn-project-1', '秋日焕新穿搭推广', 'FUNDED', ['商家：星河品牌', '供给达人 4 位', '服务费 ¥2,000'], '今天 10:20', '查看商业项目'),
         row('mcn-project-2', '周末居家好物推广', 'PENDING_CONFIRMATION', ['商家：星河品牌', '林一待确认', '佣金规则已冻结'], '今天 09:30', '跟进达人'),
-        row('mcn-project-3', '冰感清洁计划', 'ACCEPTANCE_PENDING', ['供给达人 2 位', '发布已验证', '等待商家验收'], '7 月 28 日', '查看项目'),
+        row('mcn-proj-review-1', '轻奢真丝睡衣秋季新品', 'CONTENT_REVIEW', ['商家：云帛家居', '达人已提交初稿', '待商家审核'], '今天 09:50', '查看商业项目'),
+        row('mcn-proj-revision-1', '抗老精华成分深度拆解', 'REVISION_REQUIRED', ['商家：素妍研制', '2 条待解决 Issue', '需补充对比图'], '今天 08:45', '协作修改'),
+        row('mcn-proj-published-1', '法式复古大衣穿搭笔记', 'PUBLISHED_VERIFIED', ['商家：雅致风尚', '小红书已验证', '客观事实确认'], '7 月 29 日', '查看结果'),
+        row('mcn-project-3', '冰感清洁计划', 'ACCEPTANCE_PENDING', ['商家：星河品牌', '供给达人 2 位', '等待商家验收'], '7 月 28 日', '查看商业项目'),
+        row('mcn-proj-settlement-1', '轻便雨雪户外冲锋衣', 'SETTLEMENT_PENDING', ['商家：极峰装备', '验收通过', '等待结算划转'], '7 月 26 日', '查看结算'),
+        row('mcn-proj-partial-1', '电动牙刷智能清洁测评', 'SETTLEMENT_PARTIAL', ['商家：净齿科技', 'MCN服务费已划转', '达人待重试'], '7 月 22 日', '处理结算'),
       ],
     },
     {
       name: '达人',
-      description: '管理 MCN 与达人之间的有效关系和默认收费规则。',
+      description: '查看与当前 MCN 建立管理或服务关系的达人，并管理默认收费规则。',
       rows: [
         row('mcn-creator-1', '林一内容工作室', 'ACTIVE', ['佣金：合作收入的 20%', '计算基数：达人合作收入', '有效期至 2027-06-30'], '今天 09:30', '查看关系'),
         row('mcn-creator-2', '余小满工作室', 'ACTIVE', ['服务费：每单 ¥500', '商家额外支付', '有效期至 2026-12-31'], '昨天 15:20', '查看关系'),
+        row('mcn-creator-uncollab-1', '夏夏的美食日记', 'ACTIVE', ['平台注册达人', '尚未产生合作', '意向对接中'], '今天 10:30', '发起合作'),
+        row('mcn-creator-uncollab-2', '木木护肤实验室', 'ACTIVE', ['打标：优先合作', '美妆成分党', '样片质感极佳'], '今天 10:40', '优先邀约'),
+        row('mcn-creator-external-2', '野马摄影工作室', 'ACTIVE', ['外部私有档案', '微信：yema_photo', '契合露营与户外类目'], '今天 11:15', '查看档案'),
         row('mcn-creator-3', '沐沐创作社', 'SUSPENDED', ['暂停日期 2026-07-20', '暂停期间不可新增合作', '历史合作不受影响'], '7 月 20 日', '查看关系'),
       ],
     },
     {
-      name: '合作',
-      description: '查看商业预览、收益拆分和达人推进状态。',
+      name: '达人合作',
+      description: '查看单位达人的商业预览、收益拆分和履约推进状态。',
       rows: [
         row('mcn-collab-1', '林一 × 周末居家好物', 'PENDING_CONFIRMATION', ['合作标价 ¥4,500', 'MCN 佣金 ¥900', '达人预计实收 ¥3,600'], '今天 09:30', '查看商业预览'),
         row('mcn-collab-2', '余小满 × 秋日焕新', 'CONTENT_REVIEW', ['合作标价 ¥6,000', 'MCN 服务费 ¥500', '达人收入不受影响'], '今天 09:12', '协作审核'),

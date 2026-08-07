@@ -70,6 +70,12 @@ CreatorManagementRelation
 
 它只提供创建报价时的默认规则，不是结算依据。
 
+## MCN Creator Roster
+
+`McnCreatorRecord` 是服务商私有达人档案，可关联已注册达人组织，也可仅记录外部达人。外部档案不会创建用户、组织或平台合作资格；在关联到有效达人组织后才可通过现有关系与报价流程进入新的平台合作。
+
+`McnCreatorAssessment` 保存服务商手动追加的 `PREFERRED`、`CAUTION` 或 `NOT_RECOMMENDED` 评估，必须有理由，可选关联既有合作。评估为 append-only，仅所属服务商可读，不得作为平台公共黑名单、自动拒绝或跨组织信用判断。
+
 ## 多方 Commercial 模型
 
 `PriceItem` 必须显式表达：

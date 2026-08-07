@@ -49,6 +49,17 @@ enum McnDefaultFeeMode {
   FIXED_PER_COLLABORATION
 }
 
+enum McnCreatorRecordStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum McnCreatorAssessmentTag {
+  PREFERRED
+  CAUTION
+  NOT_RECOMMENDED
+}
+
 enum CampaignParticipantRole {
   BRAND_OWNER
   PR_OPERATOR
@@ -128,6 +139,12 @@ enum ApplicationStatus {
   APPLIED
   WITHDRAWN
   SELECTED
+  REJECTED
+}
+
+enum McnProjectApplicationStatus {
+  PENDING_REVIEW
+  APPROVED
   REJECTED
 }
 
@@ -347,22 +364,24 @@ enum CommercialOfferMcnTermStatus {
 }
 
 model User {
-  id                     String                      @id @default(uuid()) @db.Uuid
-  email                  String                      @unique @db.Citext
-  displayName            String                      @map("display_name")
-  status                 UserStatus                  @default(ACTIVE)
-  version                Int                         @default(1)
-  createdAt              DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  memberships            Membership[]
-  createdRelations       CreatorManagementRelation[] @relation("RelationCreatedBy")
-  domainEvents           DomainEvent[]               @relation("DomainEventActor")
-  operationLogs          OperationLog[]              @relation("OperationLogActor")
-  idempotencyRecords     IdempotencyRecord[]         @relation("IdempotencyActor")
-  fundingOrders          FundingOrder[]              @relation("FundingOrderCreatedBy")
-  notifications          Notification[]
-  inboxEntries           UserInboxEntry[]
-  notificationPreference NotificationPreference?
+  id                       String                      @id @default(uuid()) @db.Uuid
+  email                    String                      @unique @db.Citext
+  displayName              String                      @map("display_name")
+  status                   UserStatus                  @default(ACTIVE)
+  version                  Int                         @default(1)
+  createdAt                DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships              Membership[]
+  createdRelations         CreatorManagementRelation[] @relation("RelationCreatedBy")
+  createdMcnCreatorRecords McnCreatorRecord[]          @relation("McnCreatorRecordCreatedBy")
+  creatorAssessments       McnCreatorAssessment[]      @relation("McnCreatorAssessmentAuthor")
+  domainEvents             DomainEvent[]               @relation("DomainEventActor")
+  operationLogs            OperationLog[]              @relation("OperationLogActor")
+  idempotencyRecords       IdempotencyRecord[]         @relation("IdempotencyActor")
+  fundingOrders            FundingOrder[]              @relation("FundingOrderCreatedBy")
+  notifications            Notification[]
+  inboxEntries             UserInboxEntry[]
+  notificationPreference   NotificationPreference?
 
   @@map("users")
 }
@@ -429,6 +448,8 @@ model Organization {
   memberships               Membership[]
   mcnRelations              CreatorManagementRelation[] @relation("RelationMcnOrganization")
   creatorRelations          CreatorManagementRelation[] @relation("RelationCreatorOrganization")
+  mcnCreatorRecords         McnCreatorRecord[]          @relation("McnCreatorRecordOwner")
+  linkedMcnCreatorRecords   McnCreatorRecord[]          @relation("McnCreatorRecordLinkedCreator")
   campaignParticipants      CampaignParticipant[]
   collaborationParticipants CollaborationParticipant[]
   ownedCampaigns            Campaign[]                  @relation("CampaignOwner")
@@ -517,6 +538,7 @@ model Campaign {
   collaborations      Collaboration[]
   tasks               Task[]
   searchProjections   MarketplaceTaskSearchProjection[]
+  mcnProjectApplications McnProjectApplication[]
 
   @@index([ownerOrganizationId])
   @@map("campaigns")
@@ -674,6 +696,7 @@ model Collaboration {
   createdAt             DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   campaign              Campaign?                  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   participants          CollaborationParticipant[]
+  mcnCreatorAssessments McnCreatorAssessment[]
 
   @@index([campaignId])
   @@map("collaborations")
@@ -788,12 +811,35 @@ model Application {
   taskId                String            @map("task_id") @db.Uuid
   creatorOrganizationId String            @map("creator_organization_id") @db.Uuid
   status                ApplicationStatus @default(APPLIED)
+  rejectionReason       String?           @map("rejection_reason")
   version               Int               @default(1)
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([taskId, creatorOrganizationId])
   @@map("applications")
+}
+
+// 服务商针对商家公开项目的接入申请。审核通过才会创建 CampaignParticipant，
+// 因此申请本身不会越权产生达人合作或资金关系。
+model McnProjectApplication {
+  id                String                      @id @default(uuid()) @db.Uuid
+  campaignId        String                      @map("campaign_id") @db.Uuid
+  mcnOrganizationId String                      @map("mcn_organization_id") @db.Uuid
+  requestedRole     CampaignParticipantRole     @map("requested_role")
+  status            McnProjectApplicationStatus @default(PENDING_REVIEW)
+  rejectionReason   String?                     @map("rejection_reason")
+  createdByUserId   String                      @map("created_by_user_id") @db.Uuid
+  reviewedByUserId  String?                     @map("reviewed_by_user_id") @db.Uuid
+  version           Int                         @default(1)
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  campaign          Campaign                    @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, mcnOrganizationId])
+  @@index([mcnOrganizationId, status])
+  @@index([campaignId, status])
+  @@map("mcn_project_applications")
 }
 
 model Invitation {
@@ -1300,6 +1346,49 @@ model CreatorManagementRelation {
   @@index([mcnOrganizationId, status, effectiveFrom])
   @@index([creatorOrganizationId, status, effectiveFrom])
   @@map("creator_management_relations")
+}
+
+// A service provider's private roster. creatorOrganizationId is optional so a
+// provider may maintain an external creator without making that person a platform user.
+model McnCreatorRecord {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  mcnOrganizationId     String                 @map("mcn_organization_id") @db.Uuid
+  creatorOrganizationId String?                @map("creator_organization_id") @db.Uuid
+  displayName           String                 @map("display_name")
+  contactReference      String?                @map("contact_reference")
+  profileNote           String?                @map("profile_note")
+  status                McnCreatorRecordStatus @default(ACTIVE)
+  version               Int                    @default(1)
+  archivedAt            DateTime?              @map("archived_at") @db.Timestamptz(6)
+  createdByUserId       String                 @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  mcnOrganization       Organization           @relation("McnCreatorRecordOwner", fields: [mcnOrganizationId], references: [id], onDelete: Restrict)
+  creatorOrganization   Organization?          @relation("McnCreatorRecordLinkedCreator", fields: [creatorOrganizationId], references: [id], onDelete: Restrict)
+  createdByUser         User                   @relation("McnCreatorRecordCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  assessments           McnCreatorAssessment[]
+
+  @@unique([mcnOrganizationId, creatorOrganizationId])
+  @@index([mcnOrganizationId, status, createdAt])
+  @@map("mcn_creator_records")
+}
+
+// Manual, provider-private assessment facts. Database triggers make them append-only.
+model McnCreatorAssessment {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  mcnCreatorRecordId     String                  @map("mcn_creator_record_id") @db.Uuid
+  tag                    McnCreatorAssessmentTag
+  reason                 String
+  relatedCollaborationId String?                 @map("related_collaboration_id") @db.Uuid
+  assessedByUserId       String                  @map("assessed_by_user_id") @db.Uuid
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  mcnCreatorRecord       McnCreatorRecord        @relation(fields: [mcnCreatorRecordId], references: [id], onDelete: Restrict)
+  relatedCollaboration   Collaboration?          @relation(fields: [relatedCollaborationId], references: [id], onDelete: Restrict)
+  assessedByUser         User                    @relation("McnCreatorAssessmentAuthor", fields: [assessedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([mcnCreatorRecordId, createdAt])
+  @@index([relatedCollaborationId])
+  @@map("mcn_creator_assessments")
 }
 
 model DomainEvent {

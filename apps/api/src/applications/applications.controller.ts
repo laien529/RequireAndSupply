@@ -9,6 +9,7 @@ import {
   pathUuid,
   requiredInteger,
   requiredIsoDate,
+  requiredString,
   requiredUuid,
 } from '../http/input.js';
 import { organizationContext, requestActor } from '../http/request-actor.js';
@@ -34,6 +35,18 @@ export class ApplicationsController {
       });
     }
     return this.applications.listRecruiting(organizationContext(req), parsed);
+  }
+
+  @Get('mcn/project-applications')
+  @RequirePermissions('mcn:relation:manage')
+  public listMyMcnProjectApplications(
+    @Query('limit') limit: string | undefined,
+    @Req() req: Request,
+  ) {
+    return this.applications.listMyMcnProjectApplications(
+      organizationContext(req),
+      parseListLimit(limit),
+    );
   }
 
   @Post('tasks/:taskId/applications')
@@ -147,6 +160,109 @@ export class ApplicationsController {
       selectionExpiresAt: requiredIsoDate(input, 'selectionExpiresAt'),
     });
   }
+
+  @Post('tasks/:taskId/applications/:applicationId/reject')
+  @RequirePermissions('campaign:participant:manage')
+  public rejectApplication(
+    @Param('taskId') taskId: string,
+    @Param('applicationId') applicationId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.rejectApplication({
+      ...action(req, key), taskId: pathUuid(taskId, 'taskId'), applicationId: pathUuid(applicationId, 'applicationId'),
+      expectedTaskVersion: requiredInteger(input, 'expectedTaskVersion', 1, Number.MAX_SAFE_INTEGER),
+      expectedApplicationVersion: requiredInteger(input, 'expectedApplicationVersion', 1, Number.MAX_SAFE_INTEGER),
+      reason: requiredString(input, 'reason', 1000),
+    });
+  }
+
+  @Post('tasks/:taskId/applications/:applicationId/reopen')
+  @RequirePermissions('campaign:participant:manage')
+  public reopenApplication(
+    @Param('taskId') taskId: string,
+    @Param('applicationId') applicationId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.reopenApplication({
+      ...action(req, key), taskId: pathUuid(taskId, 'taskId'), applicationId: pathUuid(applicationId, 'applicationId'),
+      expectedTaskVersion: requiredInteger(input, 'expectedTaskVersion', 1, Number.MAX_SAFE_INTEGER),
+      expectedApplicationVersion: requiredInteger(input, 'expectedApplicationVersion', 1, Number.MAX_SAFE_INTEGER),
+    });
+  }
+
+  @Post('campaigns/:campaignId/mcn-project-applications')
+  @RequirePermissions('mcn:relation:manage')
+  public applyToCampaign(
+    @Param('campaignId') campaignId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.applyToCampaign({
+      ...action(req, key), campaignId: pathUuid(campaignId, 'campaignId'),
+      expectedCampaignVersion: requiredInteger(input, 'expectedCampaignVersion', 1, Number.MAX_SAFE_INTEGER),
+      requestedRole: requiredString(input, 'requestedRole', 32) as 'MCN_OPERATOR' | 'MCN_SUPPLIER',
+    });
+  }
+
+  @Post('campaigns/:campaignId/mcn-project-applications/:applicationId/approve')
+  @RequirePermissions('campaign:participant:manage')
+  public approveMcnProjectApplication(
+    @Param('campaignId') campaignId: string,
+    @Param('applicationId') applicationId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.approveMcnProjectApplication({
+      ...action(req, key), campaignId: pathUuid(campaignId, 'campaignId'), applicationId: pathUuid(applicationId, 'applicationId'),
+      expectedCampaignVersion: requiredInteger(input, 'expectedCampaignVersion', 1, Number.MAX_SAFE_INTEGER),
+      expectedApplicationVersion: requiredInteger(input, 'expectedApplicationVersion', 1, Number.MAX_SAFE_INTEGER),
+    });
+  }
+
+  @Post('campaigns/:campaignId/mcn-project-applications/:applicationId/reject')
+  @RequirePermissions('campaign:participant:manage')
+  public rejectMcnProjectApplication(
+    @Param('campaignId') campaignId: string,
+    @Param('applicationId') applicationId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.rejectMcnProjectApplication({
+      ...action(req, key), campaignId: pathUuid(campaignId, 'campaignId'), applicationId: pathUuid(applicationId, 'applicationId'),
+      expectedCampaignVersion: requiredInteger(input, 'expectedCampaignVersion', 1, Number.MAX_SAFE_INTEGER),
+      expectedApplicationVersion: requiredInteger(input, 'expectedApplicationVersion', 1, Number.MAX_SAFE_INTEGER),
+      reason: requiredString(input, 'reason', 1000),
+    });
+  }
+
+  @Post('campaigns/:campaignId/mcn-project-applications/:applicationId/reopen')
+  @RequirePermissions('campaign:participant:manage')
+  public reopenMcnProjectApplication(
+    @Param('campaignId') campaignId: string,
+    @Param('applicationId') applicationId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    const input = objectInput(body);
+    return this.applications.reopenMcnProjectApplication({
+      ...action(req, key), campaignId: pathUuid(campaignId, 'campaignId'), applicationId: pathUuid(applicationId, 'applicationId'),
+      expectedCampaignVersion: requiredInteger(input, 'expectedCampaignVersion', 1, Number.MAX_SAFE_INTEGER),
+      expectedApplicationVersion: requiredInteger(input, 'expectedApplicationVersion', 1, Number.MAX_SAFE_INTEGER),
+    });
+  }
 }
 
 function action(req: Request, key: string | undefined) {
@@ -156,4 +272,16 @@ function action(req: Request, key: string | undefined) {
     traceId: req.traceId ?? 'trace-unavailable',
     idempotencyKey: idempotencyKey(key),
   };
+}
+
+function parseListLimit(limit: string | undefined): number {
+  const parsed = limit === undefined ? 50 : Number(limit);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+    throw new DomainError({
+      code: 'VALIDATION_ERROR',
+      title: 'limit 必须是 1 至 100 的整数',
+      status: 400,
+    });
+  }
+  return parsed;
 }

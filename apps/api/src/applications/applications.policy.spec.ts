@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { DomainError } from '@creator-collab/shared';
 import {
   assertApplicationSelectable,
+  assertApplicationRejectable,
+  assertApplicationReopenable,
   assertApplicationWithdrawable,
   assertCapacityAvailable,
   assertInvitationRespondable,
   assertSelectionExpiry,
   assertTaskRecruiting,
+  assertMcnProjectApplicationRole,
+  assertMcnProjectApplicationReviewable,
+  assertCampaignAvailableForMcnAssociation,
 } from './applications.policy.js';
 
 function codeOf(fn: () => void): string {
@@ -27,6 +32,26 @@ describe('applications policy', () => {
     );
     expect(codeOf(() => assertApplicationSelectable('WITHDRAWN'))).toBe(
       'APPLICATION_STATE_CONFLICT',
+    );
+    expect(() => assertApplicationRejectable('APPLIED')).not.toThrow();
+    expect(() => assertApplicationReopenable('REJECTED')).not.toThrow();
+    expect(codeOf(() => assertApplicationReopenable('APPLIED'))).toBe(
+      'APPLICATION_STATE_CONFLICT',
+    );
+  });
+
+  it('limits service-provider project applications to explicit MCN roles and review state', () => {
+    expect(() => assertMcnProjectApplicationRole('MCN_SUPPLIER')).not.toThrow();
+    expect(codeOf(() => assertMcnProjectApplicationRole('PR_OPERATOR'))).toBe(
+      'MCN_PROJECT_APPLICATION_ROLE_INVALID',
+    );
+    expect(() => assertMcnProjectApplicationReviewable('PENDING_REVIEW')).not.toThrow();
+    expect(codeOf(() => assertMcnProjectApplicationReviewable('APPROVED'))).toBe(
+      'MCN_PROJECT_APPLICATION_STATE_CONFLICT',
+    );
+    expect(() => assertCampaignAvailableForMcnAssociation(true)).not.toThrow();
+    expect(codeOf(() => assertCampaignAvailableForMcnAssociation(false))).toBe(
+      'CAMPAIGN_ESCROW_REQUIRED',
     );
   });
 

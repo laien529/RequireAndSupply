@@ -5,6 +5,12 @@ info:
   description: Marketplace applications, selection, commercial previews, and atomic creator acceptance. All money is a base-10 minor-unit string.
 servers: [{ url: /api/v1 }]
 paths:
+  /mcn/project-applications:
+    get:
+      summary: List the current service provider's project applications
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }]
+      responses: { '200': { description: Project applications, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/McnProjectApplicationListItem' } } } } }, '403': { $ref: '#/components/responses/ApiError' } }
   /marketplace/tasks:
     get:
       summary: List funded recruiting tasks available to a creator organization
@@ -189,6 +195,48 @@ paths:
             },
           '409': { $ref: '#/components/responses/ApiError' },
         }
+  /tasks/{taskId}/applications/{applicationId}/reject:
+    post:
+      summary: Reject a creator application with a required reason
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/TaskId' }, { $ref: '#/components/parameters/ApplicationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewApplication' } } } }
+      responses: { '201': { description: Rejected application, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /tasks/{taskId}/applications/{applicationId}/reopen:
+    post:
+      summary: Reopen a rejected creator application as pending review
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/TaskId' }, { $ref: '#/components/parameters/ApplicationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewApplicationVersions' } } } }
+      responses: { '201': { description: Reopened application, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/mcn-project-applications:
+    post:
+      summary: Submit a service-provider application to a recruiting public campaign
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CampaignId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateMcnProjectApplication' } } } }
+      responses: { '201': { description: Pending service-provider application, content: { application/json: { schema: { $ref: '#/components/schemas/McnProjectApplication' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/mcn-project-applications/{applicationId}/approve:
+    post:
+      summary: Approve a service-provider application and create its campaign participant role
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CampaignId' }, { $ref: '#/components/parameters/ApplicationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewMcnProjectApplicationVersions' } } } }
+      responses: { '201': { description: Approved service-provider application, content: { application/json: { schema: { $ref: '#/components/schemas/McnProjectApplication' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/mcn-project-applications/{applicationId}/reject:
+    post:
+      summary: Reject a service-provider application with a required reason
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CampaignId' }, { $ref: '#/components/parameters/ApplicationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewMcnProjectApplication' } } } }
+      responses: { '201': { description: Rejected service-provider application, content: { application/json: { schema: { $ref: '#/components/schemas/McnProjectApplication' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
+  /campaigns/{campaignId}/mcn-project-applications/{applicationId}/reopen:
+    post:
+      summary: Reopen a rejected service-provider application as pending review
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/OrganizationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CampaignId' }, { $ref: '#/components/parameters/ApplicationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewMcnProjectApplicationVersions' } } } }
+      responses: { '201': { description: Reopened service-provider application, content: { application/json: { schema: { $ref: '#/components/schemas/McnProjectApplication' } } } }, '409': { $ref: '#/components/responses/ApiError' } }
   /collaborations/{collaborationId}/commercial-preview:
     post:
       summary: Generate an immutable commercial version from the current quote input
@@ -286,6 +334,7 @@ components:
         schema: { type: string, minLength: 8, maxLength: 128 },
       }
     TaskId: { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+    CampaignId: { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
     ApplicationId:
       { name: applicationId, in: path, required: true, schema: { type: string, format: uuid } }
     InvitationId:
@@ -329,16 +378,31 @@ components:
     Application:
       {
         type: object,
-        required: [id, taskId, creatorOrganizationId, status, version],
+        required: [id, taskId, creatorOrganizationId, status, version, rejectionReason],
         properties:
           {
             id: { type: string, format: uuid },
             taskId: { type: string, format: uuid },
             creatorOrganizationId: { type: string, format: uuid },
             status: { type: string, enum: [APPLIED, WITHDRAWN, SELECTED, REJECTED] },
+            rejectionReason: { type: [string, 'null'] },
             version: { type: integer },
           },
       }
+    ReviewApplicationVersions:
+      { type: object, required: [expectedTaskVersion, expectedApplicationVersion], properties: { expectedTaskVersion: { type: integer, minimum: 1 }, expectedApplicationVersion: { type: integer, minimum: 1 } } }
+    ReviewApplication:
+      { allOf: [{ $ref: '#/components/schemas/ReviewApplicationVersions' }, { type: object, required: [reason], properties: { reason: { type: string, minLength: 1, maxLength: 1000 } } }] }
+    McnProjectApplication:
+      { type: object, required: [id, campaignId, mcnOrganizationId, requestedRole, status, rejectionReason, version], properties: { id: { type: string, format: uuid }, campaignId: { type: string, format: uuid }, mcnOrganizationId: { type: string, format: uuid }, requestedRole: { type: string, enum: [MCN_OPERATOR, MCN_SUPPLIER] }, status: { type: string, enum: [PENDING_REVIEW, APPROVED, REJECTED] }, rejectionReason: { type: [string, 'null'] }, version: { type: integer } } }
+    McnProjectApplicationListItem:
+      { allOf: [{ $ref: '#/components/schemas/McnProjectApplication' }, { type: object, required: [campaignTitle, campaignStatus, updatedAt], properties: { campaignTitle: { type: string }, campaignStatus: { type: string, enum: [DRAFT, RECRUITING, PAUSED, CLOSED] }, updatedAt: { type: string, format: date-time } } }] }
+    CreateMcnProjectApplication:
+      { type: object, required: [expectedCampaignVersion, requestedRole], properties: { expectedCampaignVersion: { type: integer, minimum: 1 }, requestedRole: { type: string, enum: [MCN_OPERATOR, MCN_SUPPLIER] } } }
+    ReviewMcnProjectApplicationVersions:
+      { type: object, required: [expectedCampaignVersion, expectedApplicationVersion], properties: { expectedCampaignVersion: { type: integer, minimum: 1 }, expectedApplicationVersion: { type: integer, minimum: 1 } } }
+    ReviewMcnProjectApplication:
+      { allOf: [{ $ref: '#/components/schemas/ReviewMcnProjectApplicationVersions' }, { type: object, required: [reason], properties: { reason: { type: string, minLength: 1, maxLength: 1000 } } }] }
     Invitation:
       {
         type: object,
