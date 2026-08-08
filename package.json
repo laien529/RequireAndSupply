@@ -19,7 +19,7 @@
     "prisma:format": "prisma format --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
-    "db:seed": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f prisma/seed.sql",
+    "db:seed": "node scripts/seed-db.js",
     "handoff:commit": "./scripts/commit-phase-handoff.sh"
   },
   "devDependencies": {

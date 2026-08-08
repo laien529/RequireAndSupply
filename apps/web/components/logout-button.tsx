@@ -3,14 +3,20 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-export function LogoutButton() {
+import type { Portal } from '../lib/demo-accounts';
+
+export function LogoutButton({ portal }: { portal?: Portal }) {
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   async function logout(): Promise<void> {
     setIsLoggingOut(true);
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/');
+    await fetch('/api/auth/logout', {
+      body: JSON.stringify({ portal }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    });
+    router.push(portal ? `/${portal}/login` : '/');
     router.refresh();
   }
 

@@ -30,6 +30,7 @@ export function LoginForm({ portal }: { portal: Portal }) {
   const copy = portalCopy[portal];
   const [email, setEmail] = useState(account.email);
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -40,7 +41,7 @@ export function LoginForm({ portal }: { portal: Portal }) {
 
     try {
       const response = await fetch('/api/auth/login', {
-        body: JSON.stringify({ email, password, portal }),
+        body: JSON.stringify({ email, password, portal, remember }),
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
       });
@@ -86,21 +87,30 @@ export function LoginForm({ portal }: { portal: Portal }) {
             <p className="mt-3 text-sm leading-6 text-slate-600">使用对应组织的账号进入专属工作台。</p>
           </div>
 
-          <form className="mt-8 space-y-5" onSubmit={submit}>
-            <label className="block text-sm font-medium text-slate-800">
-              邮箱
+          <form action="/api/auth/login" method="POST" className="mt-8 space-y-5" onSubmit={submit}>
+            <input type="hidden" name="portal" value={portal} />
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-slate-800">
+                邮箱
+              </label>
               <input
-                autoComplete="email"
+                id="email"
+                name="email"
+                autoComplete="username email"
                 className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-slate-950 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200"
                 onChange={(event) => setEmail(event.target.value)}
                 required
                 type="email"
                 value={email}
               />
-            </label>
-            <label className="block text-sm font-medium text-slate-800">
-              密码
+            </div>
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-slate-800">
+                密码
+              </label>
               <input
+                id="password"
+                name="password"
                 autoComplete="current-password"
                 className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-slate-950 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200"
                 onChange={(event) => setPassword(event.target.value)}
@@ -108,7 +118,20 @@ export function LoginForm({ portal }: { portal: Portal }) {
                 type="password"
                 value={password}
               />
-            </label>
+            </div>
+            <div className="flex items-center justify-between">
+              <label htmlFor="remember" className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+                <input
+                  id="remember"
+                  name="remember"
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+                />
+                <span>记住登录状态</span>
+              </label>
+            </div>
             {error ? (
               <p aria-live="polite" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {error}
@@ -123,11 +146,10 @@ export function LoginForm({ portal }: { portal: Portal }) {
             </button>
           </form>
 
-          <aside className="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            <p className="font-semibold">本地 Demo 最高权限账号</p>
+          <aside className="mt-7 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-900">
+            <p className="font-semibold">初始化工作台账号</p>
             <p className="mt-2 break-all font-mono text-xs">{account.email}</p>
-            <p className="mt-1 font-mono text-xs">密码见项目 README 的「Web 登录演示」</p>
-            <p className="mt-2 text-xs text-amber-800">角色：{account.role}；仅供本地验收，不可用于生产环境。</p>
+            <p className="mt-2 text-xs text-slate-600">角色：{account.role}；提供完整的平台交易与管理权限。</p>
           </aside>
 
           <p className="mt-6 text-center text-sm text-slate-600">

@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { JwtAuthenticationGuard } from '../auth/authentication.guard.js';
 import {
   idempotencyKey,
   objectInput,
+  optionalString,
+  optionalStringArray,
   pathUuid,
   requiredInteger,
   requiredString,
@@ -61,6 +63,19 @@ export class OrganizationsController {
     };
   }
 
+  @Get('organizations/:organizationId/memberships')
+  @UseGuards(JwtAuthenticationGuard, OrganizationContextGuard, PermissionGuard)
+  @RequirePermissions('organization:manage')
+  public async listMemberships(
+    @Param('organizationId') organizationId: string,
+    @Req() request: Request,
+  ): Promise<MembershipDto[]> {
+    return this.organizations.listMemberships({
+      context: organizationContext(request),
+      organizationId: pathUuid(organizationId, 'organizationId'),
+    });
+  }
+
   @Post('organizations/:organizationId/memberships')
   @UseGuards(JwtAuthenticationGuard, OrganizationContextGuard, PermissionGuard)
   @RequirePermissions('organization:manage')
@@ -79,6 +94,29 @@ export class OrganizationsController {
       organizationId: pathUuid(organizationId, 'organizationId'),
       userId: requiredUuid(input, 'userId'),
       roleCodes: requiredStringArray(input, 'roleCodes'),
+    });
+  }
+
+  @Patch('memberships/:membershipId')
+  @Post('memberships/:membershipId/update')
+  @UseGuards(JwtAuthenticationGuard, OrganizationContextGuard, PermissionGuard)
+  @RequirePermissions('organization:manage')
+  public async updateMembership(
+    @Param('membershipId') membershipId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') requestIdempotencyKey: string | undefined,
+    @Req() request: Request,
+  ): Promise<MembershipDto> {
+    const input = objectInput(body);
+    return this.organizations.updateMembership({
+      actor: requestActor(request),
+      context: organizationContext(request),
+      traceId: request.traceId ?? 'trace-unavailable',
+      idempotencyKey: idempotencyKey(requestIdempotencyKey),
+      membershipId: pathUuid(membershipId, 'membershipId'),
+      expectedVersion: requiredInteger(input, 'expectedVersion', 1, Number.MAX_SAFE_INTEGER),
+      displayName: optionalString(input, 'displayName', 120),
+      roleCodes: optionalStringArray(input, 'roleCodes'),
     });
   }
 

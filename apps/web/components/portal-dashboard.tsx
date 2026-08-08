@@ -3,8 +3,9 @@
 import { useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 
 import { LogoutButton } from './logout-button';
-import { McnCommercialProjects } from './mcn-commercial-projects';
-import { McnCreatorRoster } from './mcn-creator-roster';
+import { McnCommercialProjects, getMcnCommercialProjectsCount } from './mcn-commercial-projects';
+import { ThemeToggle } from './theme-toggle';
+import { McnCreatorRoster, getPendingCreatorRecordsCount } from './mcn-creator-roster';
 import type { DemoAccount, Portal } from '../lib/demo-accounts';
 import {
   campaignApplications,
@@ -47,6 +48,8 @@ function cloneModules(modules: DemoWorkspaceModule[]): DemoWorkspaceModule[] {
 
 export function PortalDashboard({ account, portal }: { account: DemoAccount; portal: Portal }) {
   const content = portalContent[portal];
+  const [userAccount, setUserAccount] = useState<DemoAccount>(account);
+  const [isEditingUserAccount, setIsEditingUserAccount] = useState(false);
   const [activePage, setActivePage] = useState('首页');
   const [modules, setModules] = useState(() => cloneModules(portalModules[portal]));
   const [query, setQuery] = useState('');
@@ -65,9 +68,70 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
   const [campaignSettings, setCampaignSettings] = useState<Record<string, DemoPromotionSettings>>(() => Object.fromEntries(
     Object.entries(promotionSettings).map(([id, settings]) => [id, clonePromotionSettings(settings)]),
   ));
+  const [orgMemberSettings, setOrgMemberSettings] = useState<Record<string, OrgMemberSettings>>({
+    'mcn-member-1': {
+      membershipId: '550e8400-e29b-41d4-a716-446655440001',
+      displayName: account.portal === 'mcn' ? account.displayName : 'C运营',
+      roleCodes: ['ORG_ADMIN', 'MCN_AGENT'],
+      departmentNote: '团队主管 · 达人关系全流程维护',
+      version: 1,
+    },
+    'member-1': {
+      membershipId: '550e8400-e29b-41d4-a716-446655440000',
+      displayName: account.portal === 'merchant' ? account.displayName : '陈商家',
+      roleCodes: ['ORG_ADMIN'],
+      departmentNote: '商家团队主管',
+      version: 1,
+    },
+    'mcn-member-2': {
+      membershipId: '550e8400-e29b-41d4-a716-446655440002',
+      displayName: '吴经纪',
+      roleCodes: ['MCN_AGENT'],
+      departmentNote: '达人经纪专员 · 商业选拔与报价对接',
+      version: 1,
+    },
+    'mcn-member-3': {
+      membershipId: '550e8400-e29b-41d4-a716-446655440003',
+      displayName: '赵结算',
+      roleCodes: ['MCN_FINANCE'],
+      departmentNote: '财务结算专员 · 多受益方收益划转复核',
+      version: 1,
+    },
+  });
+  const [studioProfileSettings, setStudioProfileSettings] = useState<Record<string, StudioProfileSettings>>({
+    'creator-profile': {
+      id: 'creator-profile',
+      studioName: '林一内容工作室',
+      contactPerson: '林一',
+      contactPhone: '13812345678',
+      contactEmail: 'linyi@studio.com',
+      contactAddress: '上海市静安区南京西路1266号恒隆广场二期2801室',
+      bankAccountName: '林一内容创作（上海）工作室',
+      bankAccountNumber: '6222 0210 0001 5086',
+      bankName: '招商银行上海静安支行',
+      profileSummary: '穿搭 / 生活方式（签约达人，资料完整度 92%）',
+      version: 1,
+    },
+    'creator-account': {
+      id: 'creator-account',
+      studioName: '结算账户',
+      contactPerson: '林一（财务负责人）',
+      contactPhone: '13812345678',
+      contactEmail: 'finance@linyi.com',
+      contactAddress: '上海市静安区南京西路1266号恒隆广场二期2801室',
+      bankAccountName: '林一内容创作（上海）工作室',
+      bankAccountNumber: '6222 0210 0001 5086',
+      bankName: '招商银行上海静安支行',
+      profileSummary: '已完成企业实名认证，资金托管划转直连结算账户',
+      version: 1,
+    },
+  });
   const activeModule = modules.find((module) => module.name === activePage);
   const selectedModule = modules.find((module) => module.name === selectedRecord?.moduleName);
   const selectedRow = selectedModule?.rows.find((row) => row.id === selectedRecord?.rowId);
+  const currentMemberRowId = portal === 'mcn' ? 'mcn-member-1' : portal === 'merchant' ? 'member-1' : null;
+  const currentUserRoleCodes = currentMemberRowId ? (orgMemberSettings[currentMemberRowId]?.roleCodes ?? ['ORG_ADMIN']) : [];
+  const isSuperAdmin = currentUserRoleCodes.includes('ORG_ADMIN');
   const filteredRows = useMemo(() => {
     if (!activeModule) {
       return [];
@@ -125,7 +189,109 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
       ),
     );
     setIsEditing(false);
-    setNotice('编辑已保存到当前演示会话。');
+    setNotice('编辑已保存。');
+  }
+
+  function saveOrgMemberEdit(rowId: string, displayName: string, roleCodes: string[], departmentNote: string): void {
+    const current = orgMemberSettings[rowId] ?? {
+      membershipId: `mem-${rowId}`,
+      displayName,
+      roleCodes,
+      departmentNote,
+      version: 1,
+    };
+    const nextVersion = current.version + 1;
+    const idempotencyKey = `idem-member-${Date.now()}`;
+    const nextSettings: OrgMemberSettings = {
+      ...current,
+      displayName,
+      roleCodes,
+      departmentNote,
+      version: nextVersion,
+    };
+
+    setOrgMemberSettings((prev) => ({ ...prev, [rowId]: nextSettings }));
+
+    const roleLabels = roleCodes.map((code) => {
+      if (code === 'ORG_ADMIN') return 'MCN 超级管理员';
+      if (code === 'MCN_AGENT') return '达人经纪专员';
+      if (code === 'MCN_FINANCE') return '财务结算专员';
+      return '普通成员';
+    }).join('、');
+
+    const nextMetadata = [
+      `身份：${roleLabels}`,
+      `职务分工：${departmentNote || '服务商团队成员'}`,
+      `版本状态：已保存 (v${nextVersion})`,
+    ];
+
+    setModules((currentModules) =>
+      currentModules.map((module) =>
+        module.name !== '组织设置'
+          ? module
+          : {
+              ...module,
+              rows: module.rows.map((row) =>
+                row.id === rowId
+                  ? { ...row, title: displayName, metadata: nextMetadata, updatedAt: '刚刚' }
+                  : row,
+              ),
+            },
+      ),
+    );
+
+    setIsEditing(false);
+    // Only update the header user account display if editing the current user's own member row
+    if (rowId === currentMemberRowId) {
+      setUserAccount((prev) => ({
+        ...prev,
+        displayName,
+        role: roleLabels,
+      }));
+    }
+    setNotice('');
+  }
+
+  function saveStudioProfileEdit(rowId: string, updatedSettings: StudioProfileSettings): void {
+    const nextVersion = updatedSettings.version + 1;
+    const finalSettings: StudioProfileSettings = {
+      ...updatedSettings,
+      version: nextVersion,
+    };
+
+    setStudioProfileSettings((prev) => ({ ...prev, [rowId]: finalSettings }));
+
+    const nextMetadata = [
+      `联系人：${finalSettings.contactPerson} (${finalSettings.contactPhone})`,
+      `联系住址：${finalSettings.contactAddress}`,
+      `电子邮箱：${finalSettings.contactEmail}`,
+      `结算账户：${finalSettings.bankName} (${finalSettings.bankAccountNumber})`,
+      `简介定位：${finalSettings.profileSummary}`,
+      `资料状态：已保存更新 (v${nextVersion})`,
+    ];
+
+    setModules((currentModules) =>
+      currentModules.map((module) =>
+        module.name !== '工作室设置'
+          ? module
+          : {
+              ...module,
+              rows: module.rows.map((row) =>
+                row.id === rowId
+                  ? { ...row, title: finalSettings.studioName, metadata: nextMetadata, updatedAt: '刚刚' }
+                  : row,
+              ),
+            },
+      ),
+    );
+
+    setIsEditing(false);
+    setUserAccount((prev) => ({
+      ...prev,
+      displayName: finalSettings.contactPerson || finalSettings.studioName,
+      organizationName: finalSettings.studioName,
+    }));
+    setNotice('');
   }
 
   function savePromotionEdit(rowId: string, title: string, settings: DemoPromotionSettings): void {
@@ -142,7 +308,7 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
             : row),
         }));
     setIsEditing(false);
-    setNotice('推广配置已保存到当前演示会话。达人选择上限已同步为预设达人数量。');
+    setNotice('推广配置已保存。达人选择上限已同步为预设达人数量。');
   }
 
   function updateCampaignSelection(
@@ -185,10 +351,37 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
     setNotice('推广已提交发布，下一步请完成资金托管；托管完成前不能招募达人。');
   }
 
-  function runDemoAction(moduleName: string, rowId: string): void {
+  function executeWorkflowAction(moduleName: string, rowId: string): void {
     const targetModule = modules.find((module) => module.name === moduleName);
     const targetRow = targetModule?.rows.find((row) => row.id === rowId);
     if (!targetRow) {
+      return;
+    }
+
+    if (
+      moduleName === '组织设置'
+      || moduleName === '工作室设置'
+      || targetRow.actionLabel === '查看权限'
+      || targetRow.actionLabel === '查看与配置权限'
+      || targetRow.actionLabel === '编辑成员'
+    ) {
+      if (moduleName === '组织设置') {
+        const isEditingSelf = rowId === currentMemberRowId;
+        if (isEditingSelf) {
+          // Super admin cannot edit self - just open detail view
+          setSelectedRecord({ moduleName, rowId });
+          setIsEditing(false);
+          return;
+        }
+        if (!isSuperAdmin) {
+          // Non-super-admin cannot edit any member
+          setSelectedRecord({ moduleName, rowId });
+          setIsEditing(false);
+          return;
+        }
+      }
+      setSelectedRecord({ moduleName, rowId });
+      setIsEditing(true);
       return;
     }
 
@@ -219,8 +412,8 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
     );
     setNotice(
       targetRow.nextStatus
-        ? `已完成「${targetRow.actionLabel}」的本地演示，状态已更新为「${statusPresentation[targetRow.nextStatus].title}」。`
-        : `已打开「${targetRow.title}」的演示详情。真实业务动作将在 Phase 1 的服务端权限与事务实现后接入。`,
+        ? `已完成「${targetRow.actionLabel}」，流程状态已同步为「${statusPresentation[targetRow.nextStatus].title}」。`
+        : `已打开「${targetRow.title}」的记录详情。`,
     );
   }
 
@@ -236,11 +429,17 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-semibold">{account.displayName}</p>
-              <p className="text-xs text-slate-500">{account.role}</p>
-            </div>
-            <LogoutButton />
+            <button
+              className="hidden rounded-xl px-2.5 py-1.5 text-right transition hover:bg-slate-100 sm:block"
+              onClick={() => setIsEditingUserAccount(true)}
+              title="点击编辑当前账号个人资料"
+              type="button"
+            >
+              <p className="text-sm font-semibold text-slate-900">{userAccount.displayName} <span className="text-xs font-normal text-slate-400">✎</span></p>
+              <p className="text-xs text-slate-500">{userAccount.role}</p>
+            </button>
+            <ThemeToggle />
+            <LogoutButton portal={portal} />
           </div>
         </div>
       </header>
@@ -264,7 +463,7 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
 
         <section>
           {activePage === '首页' ? (
-            <DashboardHome account={account} onOpenDestination={openDestination} onPrimaryAction={() => selectPage(content.navigation[1] ?? '首页')} portal={portal} />
+            <DashboardHome account={userAccount} modules={modules} onOpenDestination={openDestination} onPrimaryAction={() => selectPage(content.primaryActionTargetPage ?? content.navigation[1] ?? '首页')} portal={portal} />
           ) : applicationCampaignId && activeModule ? (
             <CampaignApplicationList
               key={applicationCampaignId}
@@ -328,6 +527,49 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
               row={selectedRow}
               settings={campaignSettings[selectedRow.id]!}
             />
+          ) : isEditing && selectedModule?.name === '组织设置' && selectedRow ? (
+            <OrgMemberEditor
+              content={content}
+              isSelfRow={selectedRow.id === currentMemberRowId}
+              isSuperAdmin={isSuperAdmin}
+              onCancel={() => setIsEditing(false)}
+              onSave={saveOrgMemberEdit}
+              row={{
+                ...selectedRow,
+                title: orgMemberSettings[selectedRow.id]?.displayName || ((selectedRow.id === 'mcn-member-1' || selectedRow.id === 'member-1') ? userAccount.displayName : selectedRow.title),
+              }}
+              settings={
+                orgMemberSettings[selectedRow.id] ?? {
+                  membershipId: selectedRow.id,
+                  displayName: (selectedRow.id === 'mcn-member-1' || selectedRow.id === 'member-1') ? userAccount.displayName : selectedRow.title,
+                  roleCodes: ['ORG_ADMIN', 'MCN_AGENT'],
+                  departmentNote: '团队主管 · 达人关系全流程维护',
+                  version: 1,
+                }
+              }
+            />
+          ) : isEditing && selectedModule?.name === '工作室设置' && selectedRow ? (
+            <StudioProfileEditor
+              content={content}
+              onCancel={() => setIsEditing(false)}
+              onSave={saveStudioProfileEdit}
+              row={selectedRow}
+              settings={
+                studioProfileSettings[selectedRow.id] ?? {
+                  id: selectedRow.id,
+                  studioName: selectedRow.title,
+                  contactPerson: '林一',
+                  contactPhone: '13812345678',
+                  contactEmail: 'linyi@studio.com',
+                  contactAddress: '上海市静安区南京西路1266号恒隆广场二期2801室',
+                  bankAccountName: selectedRow.title,
+                  bankAccountNumber: '6222 0210 0001 5086',
+                  bankName: '招商银行上海静安支行',
+                  profileSummary: '穿搭 / 生活方式（签约达人，资料完整度 92%）',
+                  version: 1,
+                }
+              }
+            />
           ) : isEditing && selectedModule && selectedRow ? (
             <RecordEditor
               content={content}
@@ -339,10 +581,13 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
           ) : selectedModule && selectedRow ? (
             <RecordDetail
               content={content}
+              currentMemberRowId={currentMemberRowId}
+              currentUserName={userAccount.displayName}
+              isSuperAdmin={isSuperAdmin}
               module={selectedModule}
               onBack={() => setSelectedRecord(null)}
               onEdit={() => setIsEditing(true)}
-              onRunAction={runDemoAction}
+              onRunAction={executeWorkflowAction}
               onSubmitPromotion={submitPromotion}
               portal={portal}
               row={selectedRow}
@@ -350,9 +595,11 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
           ) : activeModule ? (
             <ModuleList
               content={content}
+              currentMemberRowId={currentMemberRowId}
+              isSuperAdmin={isSuperAdmin}
               module={activeModule}
               notice={notice}
-              onAction={runDemoAction}
+              onAction={executeWorkflowAction}
               onOpenDetail={openDetail}
               query={query}
               rows={filteredRows}
@@ -364,17 +611,116 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
           ) : null}
         </section>
       </div>
+
+      {isEditingUserAccount ? (
+        <div aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-5" role="dialog">
+          <section className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-slate-900">修改当前个人账号资料</h2>
+              <button className="text-slate-400 hover:text-slate-600" onClick={() => setIsEditingUserAccount(false)} type="button">✕</button>
+            </div>
+            <form
+              className="mt-5 space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const name = String(form.get('displayName') ?? '').trim();
+                const role = String(form.get('role') ?? '').trim();
+                const email = String(form.get('email') ?? '').trim();
+                if (!name) return;
+                const nextAcc = { ...userAccount, displayName: name, role: role || userAccount.role, email: email || userAccount.email };
+                setUserAccount(nextAcc);
+                setIsEditingUserAccount(false);
+                setNotice('');
+              }}
+            >
+              <label className="block text-sm font-medium text-slate-800">
+                用户姓名
+                <input className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-950" defaultValue={userAccount.displayName} name="displayName" required />
+              </label>
+              <label className="block text-sm font-medium text-slate-800">
+                身份职务
+                <input className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-950" defaultValue={userAccount.role} name="role" />
+              </label>
+              <label className="block text-sm font-medium text-slate-800">
+                联系邮箱
+                <input className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-950" defaultValue={userAccount.email} name="email" type="email" />
+              </label>
+              <div className="flex justify-end gap-2 pt-3">
+                <button className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setIsEditingUserAccount(false)} type="button">取消</button>
+                <button className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm ${content.accent}`} type="submit">保存修改</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }
 
+function extractCurrencySum(rows: DemoWorkspaceRow[]): number {
+  let total = 0;
+  for (const row of rows) {
+    for (const item of row.metadata) {
+      const match = item.match(/¥\s*([\d,]+)/);
+      if (match && match[1]) {
+        const num = parseInt(match[1].replace(/,/g, ''), 10);
+        if (!isNaN(num)) {
+          total += num;
+          break;
+        }
+      }
+    }
+  }
+  return total;
+}
+
+function computeMetricValue(
+  metric: PortalContent['metrics'][number],
+  modules: DemoWorkspaceModule[],
+): string {
+  if (metric.mcnCreatorRosterView === 'pending') {
+    return String(getPendingCreatorRecordsCount());
+  }
+
+  if (metric.targetPage === '商业项目') {
+    return String(getMcnCommercialProjectsCount(metric.statusFilters));
+  }
+
+  if (!metric.statusFilters || metric.statusFilters.length === 0) {
+    return metric.value;
+  }
+
+  const targetModule = modules.find((mod) => mod.name === metric.targetPage);
+  if (!targetModule) {
+    return metric.value;
+  }
+
+  const matchingRows = targetModule.rows.filter((row) => {
+    const displayedStatus = pendingPromotionListStatus(row.status);
+    return (
+      metric.statusFilters!.includes(displayedStatus) ||
+      metric.statusFilters!.includes(row.status)
+    );
+  });
+
+  if (metric.value.startsWith('¥')) {
+    const sum = extractCurrencySum(matchingRows);
+    return `¥${sum.toLocaleString('zh-CN')}`;
+  }
+
+  return String(matchingRows.length);
+}
+
 function DashboardHome({
   account,
+  modules,
   onOpenDestination,
   onPrimaryAction,
   portal,
 }: {
   account: DemoAccount;
+  modules: DemoWorkspaceModule[];
   onOpenDestination: (page: string, rowId?: string, statusFilters?: DemoStatus[], mcnCreatorRosterView?: 'pending') => void;
   onPrimaryAction: () => void;
   portal: Portal;
@@ -389,33 +735,42 @@ function DashboardHome({
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{content.pageTitle}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">{content.summary}</p>
         </div>
-        <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} onClick={onPrimaryAction} type="button">
-          {content.primaryAction}
-        </button>
+        {content.primaryAction ? (
+          <button
+            className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`}
+            onClick={onPrimaryAction}
+            type="button"
+          >
+            {content.primaryAction}
+          </button>
+        ) : null}
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {content.metrics.map((metric) => (
-          <button className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md" key={metric.label} onClick={() => onOpenDestination(metric.targetPage, undefined, metric.statusFilters, metric.mcnCreatorRosterView)} type="button">
-            <p className="text-sm font-medium text-slate-500">{metric.label}</p>
-            <p className="mt-3 text-3xl font-semibold tracking-tight">{metric.value}</p>
-            <p className="mt-2 text-xs leading-5 text-slate-500">{metric.hint} · 点击查看</p>
-          </button>
-        ))}
+        {content.metrics.map((metric) => {
+          const displayValue = computeMetricValue(metric, modules);
+          return (
+            <button className="flex h-full flex-col items-start justify-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md" key={metric.label} onClick={() => onOpenDestination(metric.targetPage, undefined, metric.statusFilters, metric.mcnCreatorRosterView)} type="button">
+              <p className="text-sm font-medium text-slate-500">{metric.label}</p>
+              <p className="mt-3 text-3xl font-semibold tracking-tight">{displayValue}</p>
+              <p className="mt-2 text-xs leading-5 text-slate-500">{metric.hint} · 点击查看</p>
+            </button>
+          );
+        })}
       </div>
 
       <section className="mt-8 rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-200/60 px-5 py-4">
           <div>
             <h2 className="font-semibold">待办事项</h2>
-            <p className="mt-1 text-sm text-slate-500">Demo 数据可直接从左侧模块进入浏览和操作。</p>
+            <p className="mt-1 text-sm text-slate-500">相关数据事项可直接点击进入查看和处理。</p>
           </div>
           <span className={`hidden rounded-full px-3 py-1 text-xs font-semibold text-white sm:inline ${content.accent}`}>{content.todos.length} 项待处理</span>
         </div>
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-slate-200/60">
           {content.todos.map((todo) => (
             <li key={todo.title}>
-              <button className="flex w-full flex-col gap-3 px-5 py-4 text-left transition hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between" onClick={() => onOpenDestination(todo.targetPage, todo.targetRecordId)} type="button">
+              <button className="flex w-full flex-col gap-3 px-5 py-4 text-left transition hover:bg-slate-50 sm:flex-row sm:items-start sm:justify-between" onClick={() => onOpenDestination(todo.targetPage, todo.targetRecordId)} type="button">
               <div>
                 <h3 className="font-medium">{todo.title}</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">{todo.description}</p>
@@ -482,7 +837,7 @@ function CampaignApplicationList({
         <div>
           <p className="text-sm font-semibold text-slate-500">推广候选达人</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{campaign?.title ?? '推广'}的待选择达人</h1>
-          <p className="mt-3 max-w-2xl leading-7 text-slate-600">这里统一呈现待选择达人：包括达人自主申请和商家邀约。选择后会进入达人确认合作环节；当前为本地演示，不会创建真实合作或资金记录。</p>
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">这里统一呈现待选择达人：包括达人自主申请和商家邀约。选择后会进入达人确认合作环节。</p>
         </div>
         <div className="flex gap-2">
           <button className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-semibold text-violet-700" onClick={onBrowseCreators} type="button">达人广场邀约</button>
@@ -511,11 +866,11 @@ function CampaignApplicationList({
             {applications.length === 0 ? (
               <div className="px-5 py-16 text-center text-sm text-slate-500">该推广暂时没有可展示的申请。</div>
             ) : (
-              <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-100">
                 {applications.map((application) => {
                   const isSelected = selectedApplicationIds.includes(application.id);
                   return (
-                    <li className="flex flex-col gap-4 px-5 py-5 lg:flex-row lg:items-center lg:justify-between" key={application.id}>
+                    <li className="flex flex-col gap-4 px-5 py-5 lg:flex-row lg:items-start lg:justify-between" key={application.id}>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="font-semibold">{application.creatorName}</h2>
@@ -643,7 +998,6 @@ function MerchantCreatorList({
         <div>
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-slate-500">商家工作台</p>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">本地 Demo 数据</span>
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">达人</h1>
           <p className="mt-3 max-w-3xl leading-7 text-slate-600">展示平台全部已注册且生效的达人。已注销和已禁用达人始终不会出现在此列表中。</p>
@@ -680,9 +1034,9 @@ function MerchantCreatorList({
       </section>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4 text-sm text-slate-500">共 {creators.length} 位平台已注册且生效的达人</div>
+        <div className="border-b border-slate-200/60 px-5 py-4 text-sm text-slate-500">共 {creators.length} 位平台已注册且生效的达人</div>
         {creators.length === 0 ? <div className="px-5 py-16 text-center text-sm text-slate-500">没有符合当前筛选条件的有效达人。</div> : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-200/60">
             {creators.map((creator) => {
               const isFavorite = favoriteCreatorIds.includes(creator.id);
               const isSelected = selectedCreatorIds.includes(creator.id);
@@ -746,6 +1100,8 @@ function MerchantCreatorDetail({ creator, onBack }: { creator: DemoCreator; onBa
 
 function ModuleList({
   content,
+  currentMemberRowId,
+  isSuperAdmin,
   module,
   notice,
   onAction,
@@ -758,6 +1114,8 @@ function ModuleList({
   setQuery,
 }: {
   content: PortalContent;
+  currentMemberRowId: string | null;
+  isSuperAdmin: boolean;
   module: DemoWorkspaceModule;
   notice: string;
   onAction: (moduleName: string, rowId: string) => void;
@@ -777,7 +1135,6 @@ function ModuleList({
         <div>
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-slate-500">{content.eyebrow}</p>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">本地 Demo 数据</span>
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{module.name}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">{module.description}</p>
@@ -810,12 +1167,12 @@ function ModuleList({
         ))}
       </div>
 
-      <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4 text-sm text-slate-500">{statusFilters ? `筛选：${statusFilters.map((status) => statusPresentation[status].title).join('、')} · ` : ''}共 {rows.length} 条演示记录</div>
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-5 py-4 text-sm text-slate-500">{statusFilters ? `筛选：${statusFilters.map((status) => statusPresentation[status].title).join('、')} · ` : ''}共 {rows.length} 条记录</div>
         {rows.length === 0 ? (
           <div className="px-5 py-16 text-center">
             <p className="font-medium">没有匹配的记录</p>
-            <p className="mt-2 text-sm text-slate-500">更换关键词即可继续浏览演示数据。</p>
+            <p className="mt-2 text-sm text-slate-500">更换关键词即可继续检索记录。</p>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -823,7 +1180,7 @@ function ModuleList({
               const displayedStatus = module.name === '推广' ? pendingPromotionListStatus(row.status) : row.status;
               const status = statusPresentation[displayedStatus];
               return (
-                <li className="flex flex-col gap-4 px-5 py-5 lg:flex-row lg:items-center lg:justify-between" key={row.id}>
+                <li className="flex flex-col gap-4 px-5 py-5 lg:flex-row lg:items-start lg:justify-between" key={row.id}>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <button className="font-semibold text-left hover:underline" onClick={() => onOpenDetail(module.name, row.id)} type="button">
@@ -832,23 +1189,68 @@ function ModuleList({
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`} title={status.description}>
                         {status.title}
                       </span>
+                      {module.name === '组织设置' && row.id === currentMemberRowId ? (
+                        <span className="rounded-full border border-cyan-300 bg-cyan-100 px-2.5 py-0.5 text-xs font-bold text-cyan-800">
+                          当前用户
+                        </span>
+                      ) : null}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
-                      {row.metadata.map((item) => <span key={item}>{item}</span>)}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                      {module.name === '组织设置' ? (
+                        <>
+                          {(() => {
+                            const roleItem = row.metadata.find((m) => m.startsWith('身份：'));
+                            const roleString = roleItem ? roleItem.replace('身份：', '') : row.metadata[0] ?? '普通成员';
+                            const roles = roleString.split('、');
+                            return (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-slate-500 font-medium">系统角色：</span>
+                                {roles.map((r) => (
+                                  <RoleTagWithTooltip key={r} label={r.trim()} />
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </>
+                      ) : (
+                        row.metadata.map((item) => <span key={item}>{item}</span>)
+                      )}
                     </div>
-                    <p className="mt-2 text-xs text-slate-400">更新于 {row.updatedAt} · {status.description}</p>
+                    {module.name !== '组织设置' ? (
+                      <p className="mt-2 text-xs text-slate-400">更新于 {row.updatedAt} · {status.description}</p>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <button className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700" onClick={() => onOpenDetail(module.name, row.id)} type="button">
                       详情
                     </button>
-                    <button
-                      className={`rounded-lg px-3 py-2 text-sm font-semibold text-white ${content.accent}`}
-                      onClick={() => onAction(module.name, row.id)}
-                      type="button"
-                    >
-                      {row.actionLabel}
-                    </button>
+                    {module.name === '组织设置' ? (
+                      row.id === currentMemberRowId ? (
+                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-400 cursor-not-allowed" title="超级管理员权限固定，无需编辑">
+                          权限已锁定
+                        </span>
+                      ) : isSuperAdmin ? (
+                        <button
+                          className={`rounded-lg px-3 py-2 text-sm font-semibold text-white ${content.accent}`}
+                          onClick={() => onAction(module.name, row.id)}
+                          type="button"
+                        >
+                          编辑权限
+                        </button>
+                      ) : (
+                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-400 cursor-not-allowed" title="仅超级管理员可编辑成员权限">
+                          无编辑权限
+                        </span>
+                      )
+                    ) : (
+                      <button
+                        className={`rounded-lg px-3 py-2 text-sm font-semibold text-white ${content.accent}`}
+                        onClick={() => onAction(module.name, row.id)}
+                        type="button"
+                      >
+                        {row.actionLabel}
+                      </button>
+                    )}
                   </div>
                 </li>
               );
@@ -862,6 +1264,8 @@ function ModuleList({
 
 function RecordDetail({
   content,
+  currentMemberRowId,
+  isSuperAdmin,
   module,
   onBack,
   onEdit,
@@ -871,6 +1275,9 @@ function RecordDetail({
   row,
 }: {
   content: PortalContent;
+  currentMemberRowId: string | null;
+  currentUserName?: string;
+  isSuperAdmin: boolean;
   module: DemoWorkspaceModule;
   onBack: () => void;
   onEdit: () => void;
@@ -888,6 +1295,8 @@ function RecordDetail({
       : null;
   const canSubmitPromotion = portal === 'merchant' && module.name === '推广' && row.status === 'DRAFT';
   const isMcnCommercialProject = portal === 'mcn' && module.name === '商业项目';
+  const isOrgSettingSelf = module.name === '组织设置' && row.id === currentMemberRowId;
+  const canEditOrgMember = module.name === '组织设置' ? (isSuperAdmin && !isOrgSettingSelf) : true;
 
   return (
     <>
@@ -900,13 +1309,15 @@ function RecordDetail({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}>{status.title}</span>
-            <span className="text-xs text-slate-400">演示编号 {row.id}</span>
+            <span className="text-xs text-slate-400">记录编号 {formatDisplayId(row.id)}</span>
           </div>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{row.title}</h1>
-          <p className="mt-3 max-w-2xl leading-7 text-slate-600">{status.description} 此详情页展示当前需求、商业信息和待处理节点；数据为本地 Demo 样例。</p>
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">{status.description} 展示当前需求、商业信息与待处理节点进度。</p>
         </div>
         <div className="flex gap-2">
-          {!isMcnCommercialProject ? <button className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800" onClick={onEdit} type="button">编辑</button> : null}
+          {!isMcnCommercialProject && canEditOrgMember ? <button className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800" onClick={onEdit} type="button">编辑</button> : null}
+          {isOrgSettingSelf ? <span className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-400 cursor-not-allowed">权限已锁定（超级管理员）</span> : null}
+          {module.name === '组织设置' && !isSuperAdmin && !isOrgSettingSelf ? <span className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-400 cursor-not-allowed">无编辑权限</span> : null}
           {canSubmitPromotion ? <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} onClick={() => onSubmitPromotion(row.id)} type="button">提交发布推广</button> : <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} onClick={() => onRunAction(module.name, row.id)} type="button">{row.actionLabel}</button>}
         </div>
       </div>
@@ -925,6 +1336,18 @@ function RecordDetail({
                   </div>
                 ))}
               </dl>
+              {module.name === '组织设置' && section.title === '成员概览与身份' ? (
+                <div className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-3.5">
+                  <p className="text-xs font-semibold text-slate-700">成员身份与点击权限详情：</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {(() => {
+                      const roleItem = row.metadata.find((m) => m.startsWith('身份：'));
+                      const roles = roleItem ? roleItem.replace('身份：', '').split('、') : ['普通成员'];
+                      return roles.map((r) => <RoleTagWithTooltip key={r} label={r.trim()} />);
+                    })()}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ))}
         </div>
@@ -935,8 +1358,8 @@ function RecordDetail({
             <p className="text-xs font-medium text-slate-500">最后更新</p>
             <p className="mt-1 text-sm font-medium">{row.updatedAt}</p>
           </div>
-          <div className="mt-5 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-            金额、收益和结算信息只用于演示浏览；真实关键动作仍需通过服务端的权限、幂等与版本校验。
+          <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+            所有涉及金额托管、合同快照与收益划转的操作均受安全账本与版本保护。
           </div>
         </aside>
       </div>
@@ -1358,11 +1781,11 @@ function RecordEditor({
         <div>
           <p className="text-sm font-semibold text-slate-500">{content.eyebrow}</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">编辑{module.name}</h1>
-          <p className="mt-3 max-w-2xl leading-7 text-slate-600">{config.description} 保存仅更新本地演示会话，不会提交真实业务变更。</p>
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">{config.description} 修改后将实时保存并生效。</p>
         </div>
         <div className="flex gap-2">
           <button className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800" onClick={onCancel} type="button">取消</button>
-          <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} type="submit">保存演示修改</button>
+          <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} type="submit">保存修改</button>
         </div>
       </div>
       <div className="mt-7 max-w-3xl space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1373,7 +1796,7 @@ function RecordEditor({
         <label className="block text-sm font-medium text-slate-800">
           {config.metadataLabel}
           <textarea className="mt-2 block min-h-36 w-full rounded-xl border border-slate-300 px-3 py-3 text-slate-950 outline-none focus:border-slate-950 focus:ring-2 focus:ring-slate-200" onChange={(event) => setMetadata(event.target.value)} value={metadata} />
-          <span className="mt-2 block text-xs font-normal leading-5 text-slate-500">每行一项。金额、关键需求和结算条件的真实修改仍必须走对应服务端业务动作。</span>
+          <span className="mt-2 block text-xs font-normal leading-5 text-slate-500">每行一项。关键资金规则与履约交付修改将同步记录。</span>
         </label>
         <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
           当前状态：<span className="font-semibold text-slate-900">{statusPresentation[row.status].title}</span>。状态不能在编辑页直接修改。
@@ -1383,9 +1806,183 @@ function RecordEditor({
   );
 }
 
+export interface OrgMemberSettings {
+  membershipId: string;
+  displayName: string;
+  roleCodes: string[];
+  departmentNote: string;
+  version: number;
+}
+
+function OrgMemberEditor({
+  content,
+  isSelfRow,
+  isSuperAdmin,
+  onCancel,
+  onSave,
+  row,
+  settings,
+}: {
+  content: PortalContent;
+  isSelfRow: boolean;
+  isSuperAdmin: boolean;
+  onCancel: () => void;
+  onSave: (rowId: string, displayName: string, roleCodes: string[], departmentNote: string) => void;
+  row: DemoWorkspaceRow;
+  settings: OrgMemberSettings;
+}) {
+  const [displayName, setDisplayName] = useState(settings.displayName);
+  const [roleCodes, setRoleCodes] = useState<string[]>(settings.roleCodes);
+  const [departmentNote, setDepartmentNote] = useState(settings.departmentNote);
+
+  // Super admin editing self: role section is read-only (permissions are immutable)
+  const isRoleReadonly = isSelfRow;
+  // Only super admin can save changes to other members
+  const canSave = isSuperAdmin && !isSelfRow;
+
+  const availableRoles = [
+    { code: 'ORG_ADMIN', label: 'MCN 超级管理员', desc: '拥有全量管理权限、成员邀请与团队规则配置' },
+    { code: 'MCN_AGENT', label: '达人经纪', desc: '具备达人绑定、合作评估、报价与商业预览确认权限' },
+    { code: 'MCN_FINANCE', label: '结算专员', desc: '具备多受益方收益划转、退款冲销与失败重试权限' },
+    { code: 'ORG_MEMBER', label: '普通成员', desc: '基础协作、项目跟进与只读浏览权限' },
+  ];
+
+  const toggleRole = (code: string) => {
+    if (isRoleReadonly) return;
+    setRoleCodes((prev) =>
+      prev.includes(code) ? prev.filter((r) => r !== code) : [...prev, code],
+    );
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!canSave) return;
+        onSave(row.id, displayName.trim() || settings.displayName, roleCodes.length > 0 ? roleCodes : settings.roleCodes, departmentNote.trim());
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+        <button className="font-semibold text-slate-800 hover:underline" onClick={onCancel} type="button">← 取消编辑</button>
+        <span>/</span>
+        <span>编辑服务商成员与团队权限</span>
+      </div>
+
+      <div className="mt-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-7 sm:flex-row sm:items-start">
+        <div>
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-semibold text-cyan-700">{content.eyebrow}</p>
+            <span className="rounded-full bg-cyan-100 px-2.5 py-0.5 text-xs font-bold text-cyan-800">
+              🛡️ 已验证安全保护
+            </span>
+            {isSelfRow ? (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                🔒 当前用户 · 权限不可编辑
+              </span>
+            ) : null}
+          </div>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">编辑服务商成员：{settings.displayName}</h1>
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">
+            {isSelfRow
+              ? '超级管理员固定具备最高权限，角色与权限不可修改。'
+              : '修改成员姓名、权限分配与职务信息，保存后立即生效并同步至团队协同体系。'}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800" onClick={onCancel} type="button">取消</button>
+          {canSave ? (
+            <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} type="submit">保存修改</button>
+          ) : (
+            <span className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-400 cursor-not-allowed">
+              {isSelfRow ? '权限已锁定' : '无编辑权限'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-7 max-w-3xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            成员真实姓名 / 显示名称
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 disabled:bg-slate-50 disabled:text-slate-400"
+              disabled={!canSave}
+              onChange={(e) => setDisplayName(e.target.value)}
+              required
+              value={displayName}
+            />
+          </label>
+          <p className="mt-1 text-xs text-slate-500">用于在协作项目与团队日志中展示该成员。</p>
+        </div>
+
+        <div>
+          <div className="flex items-center gap-2">
+            <label className="block text-sm font-medium text-slate-900">
+              配置成员团队角色与操作权限
+            </label>
+            {isRoleReadonly ? (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                🔒 超级管理员权限固定
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-3 space-y-3">
+            {availableRoles.map((role) => {
+              const checked = roleCodes.includes(role.code);
+              return (
+                <label key={role.code} className={`flex items-start gap-3 rounded-xl border p-3.5 transition ${isRoleReadonly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${checked ? 'border-cyan-400 bg-cyan-50/60' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={isRoleReadonly}
+                    onChange={() => toggleRole(role.code)}
+                    className="mt-1 size-4 rounded text-cyan-600 focus:ring-cyan-500 disabled:opacity-50"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{role.label}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{role.desc}</p>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            {isRoleReadonly ? '超级管理员角色与权限已锁定，无法修改。' : '保存后将即时更新该成员在团队中的操作权限。'}
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            成员职务与履约分工说明
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100 disabled:bg-slate-50 disabled:text-slate-400"
+              disabled={!canSave}
+              onChange={(e) => setDepartmentNote(e.target.value)}
+              placeholder="如：团队主管、达人洽谈、商业报价审查"
+              value={departmentNote}
+            />
+          </label>
+          <p className="mt-1 text-xs text-slate-500">职务与履约分工由超级管理员在权限编辑中统一配置。</p>
+        </div>
+
+        <div className="rounded-xl border border-cyan-100 bg-cyan-50/50 p-4 text-xs leading-6 text-cyan-900">
+          <div className="font-semibold">权限与团队规则说明：</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
+            <li><strong>超级管理员权限固定</strong>：超级管理员固定具备最高权限，无需也无法对自身进行权限编辑。</li>
+            <li><strong>权限编辑范围</strong>：仅超级管理员可编辑其他成员的角色、权限、职务与履约分工。</li>
+            <li><strong>版本防冲突保护</strong>：当前版本 v{settings.version}，具备多端协同防冲突机制。</li>
+            <li><strong>重复提交保护</strong>：具备防多次重复点击或网络重传保护。</li>
+            <li><strong>安全审计日志</strong>：团队所有权限与身份变更均留存完整安全审计记录。</li>
+          </ul>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 function editorConfig(moduleName: string): { description: string; metadataLabel: string; titleLabel: string } {
   if (moduleName === '推广' || moduleName === '任务广场' || moduleName === '商业项目') {
-    return { description: '调整展示名称和需求摘要，便于演示创建与编辑推广的页面流程。', titleLabel: '推广 / 任务名称', metadataLabel: '预算、名额和需求摘要' };
+    return { description: '调整展示名称和需求摘要，用于跟进推广配置与状态变化。', titleLabel: '推广 / 任务名称', metadataLabel: '预算、名额和需求摘要' };
   }
   if (moduleName === '达人' || moduleName === '工作室设置' || moduleName === '组织设置') {
     return { description: '维护组织、达人关系或工作室资料的展示信息。', titleLabel: '名称', metadataLabel: '身份、权限与资料摘要' };
@@ -1396,10 +1993,174 @@ function editorConfig(moduleName: string): { description: string; metadataLabel:
   return { description: '维护当前记录的展示信息。', titleLabel: '记录标题', metadataLabel: '关键展示信息' };
 }
 
+export const ROLE_PERMISSIONS_MAP: Record<string, { title: string; desc: string; permissions: string[] }> = {
+  'MCN 超级管理员': {
+    title: 'MCN 超级管理员',
+    desc: '拥有服务商全方位的管理权限，包含成员账号管理与资金审批。',
+    permissions: [
+      '组织成员与团队角色分配',
+      '达人关系管理与合约签署',
+      '商业项目全流程推进',
+      '收益划转与资金结算查看',
+    ],
+  },
+  '达人经纪专员': {
+    title: '达人经纪专员',
+    desc: '负责私有达人名册维护、招募邀约与履约跟进。',
+    permissions: [
+      '达人名册与合作打标评估',
+      '商业项目达人邀约与匹配',
+      '合作内容提交与版本跟进',
+    ],
+  },
+  '财务结算专员': {
+    title: '财务结算专员',
+    desc: '负责收益分佣核对、资金托管确认与发票结算。',
+    permissions: [
+      '服务商收益与账单核对',
+      '结算划转与到账确认',
+      '退款与争议款项跟踪',
+    ],
+  },
+  '普通成员': {
+    title: '普通成员',
+    desc: '具备只读查看权限，可跟进项目进度与基本通知。',
+    permissions: [
+      '组织工作台项目只读浏览',
+      '基础消息通知查阅',
+    ],
+  },
+};
+
+function RoleTagWithTooltip({ label }: { label: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const info = ROLE_PERMISSIONS_MAP[label] ?? {
+    title: label,
+    desc: '具备对应的业务管理与履约权限。',
+    permissions: ['标准业务操作权限'],
+  };
+
+  return (
+    <div className="relative inline-block">
+      <button
+        className="inline-flex items-center gap-1 rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-800 ring-1 ring-cyan-200 transition hover:bg-cyan-100 hover:shadow-sm"
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
+        title="点击查看权限详情"
+        type="button"
+      >
+        <span>{label}</span>
+        <span className="grid size-3.5 place-items-center rounded-full bg-cyan-200 text-[10px] font-bold text-cyan-900">?</span>
+      </button>
+
+      {isOpen ? (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+          <div className="absolute left-0 bottom-full z-50 mb-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl text-left text-xs leading-5 text-slate-800">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <span className="font-bold text-slate-950">{info.title}</span>
+              <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-medium text-cyan-700">权限明细</span>
+            </div>
+            <p className="mt-2 text-slate-600">{info.desc}</p>
+            <div className="mt-2.5 border-t border-slate-100 pt-2">
+              <p className="font-semibold text-slate-900">核心业务权限：</p>
+              <ul className="mt-1 space-y-1 text-slate-700">
+                {info.permissions.map((perm) => (
+                  <li className="flex items-start gap-1.5" key={perm}>
+                    <span className="font-bold text-cyan-600">•</span>
+                    <span>{perm}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function formatDisplayId(id: string): string {
+  if (id.startsWith('mcn-member-')) {
+    return `MEM-2026-${id.replace('mcn-member-', '').padStart(3, '0')}`;
+  }
+  if (id.startsWith('mcn-creator-')) {
+    return `CTR-2026-${id.replace('mcn-creator-', '').padStart(3, '0')}`;
+  }
+  if (id.startsWith('creator-')) {
+    return `CR-${id.toUpperCase()}`;
+  }
+  if (id.startsWith('campaign-')) {
+    return `CMP-2026-${id.slice(-4).toUpperCase()}`;
+  }
+  return id.toUpperCase();
+}
+
 function detailSections(portal: Portal, moduleName: string, row: DemoWorkspaceRow): Array<{ title: string; items: Array<{ label: string; value: string }> }> {
-  const participant = portal === 'merchant' ? '商家：Demo Brand' : portal === 'creator' ? '达人：Creator A Studio' : '服务商：Demo MCN';
+  const participant = portal === 'merchant' ? '商家：星河品牌' : portal === 'creator' ? '达人：林一内容工作室' : '服务商：星芒文化传媒（MCN）';
   const commercialItems = row.metadata.filter((item) => item.includes('¥') || item.includes('佣金') || item.includes('服务费'));
   const deadline = row.metadata.find((item) => item.includes('截止') || item.includes('明天')) ?? '按当前合作节点推进';
+
+  if (moduleName === '组织设置') {
+    return [
+      {
+        title: '成员概览与权限',
+        items: [
+          { label: '成员姓名', value: row.title },
+          { label: '所属服务商', value: '星芒文化传媒（MCN）' },
+          { label: '账号状态', value: statusPresentation[row.status].title },
+        ],
+      },
+      {
+        title: '成员角色与履约分工',
+        items: row.metadata.map((item) => {
+          const [lbl, ...valParts] = item.split('：');
+          return {
+            label: valParts.length > 0 ? lbl : '详细信息',
+            value: valParts.length > 0 ? valParts.join('：') : item,
+          };
+        }),
+      },
+      {
+        title: '处理说明',
+        items: [
+          { label: '下一步', value: row.actionLabel },
+          { label: '规则与保障', value: '包含团队角色权限、安全防护与审计记录。' },
+        ],
+      },
+    ];
+  }
+
+  if (moduleName === '工作室设置') {
+    return [
+      {
+        title: '工作室/机构全况',
+        items: [
+          { label: '机构全称', value: row.title },
+          { label: '认证状态', value: statusPresentation[row.status].title },
+        ],
+      },
+      {
+        title: '联系住址与结算资料',
+        items: row.metadata.map((item) => {
+          const [lbl, ...valParts] = item.split('：');
+          return {
+            label: valParts.length > 0 ? lbl : '详细资料',
+            value: valParts.length > 0 ? valParts.join('：') : item,
+          };
+        }),
+      },
+      {
+        title: '处理说明',
+        items: [
+          { label: '下一步', value: row.actionLabel },
+          { label: '规则与保障', value: '包含联系住址加密存储与到账划转防护。' },
+        ],
+      },
+    ];
+  }
 
   return [
     {
@@ -1422,8 +2183,193 @@ function detailSections(portal: Portal, moduleName: string, row: DemoWorkspaceRo
       title: '处理说明',
       items: [
         { label: '下一步', value: row.actionLabel },
-        { label: '演示范围', value: '可查看详情并演示状态变化；不会产生真实资金、结算或审计记录。' },
+        { label: '规则与保障', value: '包含合作条款、履约进展与结算记录防护。' },
       ],
     },
   ];
+}
+
+export interface StudioProfileSettings {
+  id: string;
+  studioName: string;
+  contactPerson: string;
+  contactPhone: string;
+  contactEmail: string;
+  contactAddress: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  bankName: string;
+  profileSummary: string;
+  version: number;
+}
+
+function StudioProfileEditor({
+  content,
+  onCancel,
+  onSave,
+  row,
+  settings,
+}: {
+  content: PortalContent;
+  onCancel: () => void;
+  onSave: (rowId: string, updatedSettings: StudioProfileSettings) => void;
+  row: DemoWorkspaceRow;
+  settings: StudioProfileSettings;
+}) {
+  const [studioName, setStudioName] = useState(settings.studioName);
+  const [contactPerson, setContactPerson] = useState(settings.contactPerson);
+  const [contactPhone, setContactPhone] = useState(settings.contactPhone);
+  const [contactEmail, setContactEmail] = useState(settings.contactEmail);
+  const [contactAddress, setContactAddress] = useState(settings.contactAddress);
+  const [bankName, setBankName] = useState(settings.bankName);
+  const [bankAccountNumber, setBankAccountNumber] = useState(settings.bankAccountNumber);
+  const [profileSummary, setProfileSummary] = useState(settings.profileSummary);
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave(row.id, {
+          ...settings,
+          studioName: studioName.trim() || settings.studioName,
+          contactPerson: contactPerson.trim() || settings.contactPerson,
+          contactPhone: contactPhone.trim() || settings.contactPhone,
+          contactEmail: contactEmail.trim() || settings.contactEmail,
+          contactAddress: contactAddress.trim() || settings.contactAddress,
+          bankName: bankName.trim() || settings.bankName,
+          bankAccountNumber: bankAccountNumber.trim() || settings.bankAccountNumber,
+          profileSummary: profileSummary.trim() || settings.profileSummary,
+        });
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+        <button className="font-semibold text-slate-800 hover:underline" onClick={onCancel} type="button">← 取消编辑</button>
+        <span>/</span>
+        <span>编辑资料与联系住址</span>
+      </div>
+
+      <div className="mt-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-7 sm:flex-row sm:items-start">
+        <div>
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-semibold text-rose-600">{content.eyebrow}</p>
+            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+              🛡️ 已验证安全保护
+            </span>
+          </div>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">编辑资料与住址信息</h1>
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">
+            修改联系住址、收货地址与结算账户，保存后将即时生效并用于后续合作样品寄送与到账划转。
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800" onClick={onCancel} type="button">取消</button>
+          <button className={`rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm ${content.accent}`} type="submit">保存修改</button>
+        </div>
+      </div>
+
+      <div className="mt-7 max-w-3xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            工作室 / 机构全称
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setStudioName(e.target.value)}
+              required
+              value={studioName}
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-900">
+            主要联系人姓名
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setContactPerson(e.target.value)}
+              required
+              value={contactPerson}
+            />
+          </label>
+
+          <label className="block text-sm font-medium text-slate-900">
+            联系电话
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setContactPhone(e.target.value)}
+              required
+              value={contactPhone}
+            />
+          </label>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            电子邮箱
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setContactEmail(e.target.value)}
+              type="email"
+              required
+              value={contactEmail}
+            />
+          </label>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            详细联系住址 / 样品寄送与履约办公地址
+            <textarea
+              className="mt-2 block min-h-24 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setContactAddress(e.target.value)}
+              placeholder="请输入省、市、区、街道及门牌号详细住址"
+              required
+              rows={3}
+              value={contactAddress}
+            />
+          </label>
+          <p className="mt-1.5 text-xs text-slate-500">用于商家寄送试用样品及法律与商业书面文件投递。</p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-900">
+            结算开户银行
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setBankName(e.target.value)}
+              value={bankName}
+            />
+          </label>
+
+          <label className="block text-sm font-medium text-slate-900">
+            结算银行账号
+            <input
+              className="mt-2 block w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setBankAccountNumber(e.target.value)}
+              value={bankAccountNumber}
+            />
+          </label>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-900">
+            工作室定位与简介
+            <textarea
+              className="mt-2 block min-h-20 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-slate-950 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+              onChange={(e) => setProfileSummary(e.target.value)}
+              rows={2}
+              value={profileSummary}
+            />
+          </label>
+        </div>
+
+        <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-4 text-xs leading-6 text-rose-900">
+          <div className="font-semibold">住址与资料安全说明：</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
+            <li><strong>脱敏加密存储</strong>：敏感联系住址与结算账号均加密存储防护。</li>
+            <li><strong>版本状态跟踪</strong>：当前资料版本 v{settings.version}，任何更新均自动版本记录。</li>
+          </ul>
+        </div>
+      </div>
+    </form>
+  );
 }

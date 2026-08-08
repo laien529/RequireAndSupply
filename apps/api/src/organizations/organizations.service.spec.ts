@@ -31,4 +31,10 @@ describe('critical-action safeguards', () => {
     expect(() => assertExpectedVersion(3, 2)).toThrow(DomainError);
     expect(() => assertExpectedVersion(3, 3)).not.toThrow();
   });
+
+  it('throws DomainError when version conflict occurs during membership update', () => {
+    expect(() => assertExpectedVersion(5, 4)).toThrowError(
+      expect.objectContaining({ code: 'VERSION_CONFLICT' }),
+    );
+  });
 });

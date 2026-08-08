@@ -21,7 +21,10 @@
 ```text
 POST /organizations
 GET  /organizations/current
+GET  /organizations/:organizationId/memberships
 POST /organizations/:organizationId/memberships
+PATCH /memberships/:membershipId
+POST /memberships/:membershipId/update
 POST /memberships/:membershipId/deactivate
 POST /campaigns/:campaignId/participants
 POST /collaborations/:collaborationId/participants

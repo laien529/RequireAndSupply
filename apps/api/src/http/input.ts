@@ -120,6 +120,18 @@ export function requiredStringArray(input: JsonObject, field: string, maximumIte
   return [...new Set(value.map((item) => item.trim()))];
 }
 
+export function optionalStringArray(
+  input: JsonObject,
+  field: string,
+  maximumItems = 10,
+): string[] | undefined {
+  const value = input[field];
+  if (value === undefined) {
+    return undefined;
+  }
+  return requiredStringArray({ [field]: value }, field, maximumItems);
+}
+
 function invalidInput(detail: string): DomainError {
   return new DomainError({ code: 'VALIDATION_ERROR', title: '请求参数无效', detail, status: 400 });
 }

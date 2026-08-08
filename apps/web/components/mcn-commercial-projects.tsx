@@ -900,10 +900,17 @@ const initialProjects: Project[] = [
     status: 'CONTENT_REVIEW',
     merchant: '日光品牌',
     merchantAvailability: 'IN_PROGRESS',
-    metadata: ['已由其他服务商关联', '内容审核中'],
-    updatedAt: '昨天 10:12',
+    metadata: ['商家：日光品牌', '合作标价 ¥8,000', '审核中'],
+    updatedAt: '今天',
   },
 ];
+
+export function getMcnCommercialProjectsCount(statusFilters?: DemoStatus[] | null): number {
+  if (!statusFilters || statusFilters.length === 0) {
+    return initialProjects.length;
+  }
+  return initialProjects.filter((project) => statusFilters.includes(project.status)).length;
+}
 
 export function McnCommercialProjects({
   initialStatusFilters,
@@ -925,6 +932,8 @@ export function McnCommercialProjects({
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedPublicProject, setSelectedPublicProject] = useState<Project | null>(null);
+  const [confirmingApplicationProject, setConfirmingApplicationProject] =
+    useState<Project | null>(null);
   const visibleProjects = useMemo(() => projects, [projects]);
   const filteredProjects = useMemo(
     () =>
@@ -947,7 +956,7 @@ export function McnCommercialProjects({
           executionMatches &&
           applicationMatches &&
           (!normalized ||
-            `${project.title} ${project.merchant} ${project.metadata.join(' ')}`
+            `${project.title} ${project.merchant} ${(project.metadata ?? []).join(' ')}`
               .toLocaleLowerCase()
               .includes(normalized))
         );
@@ -983,6 +992,16 @@ export function McnCommercialProjects({
             }
           : item,
       ),
+    );
+    setSelectedPublicProject((current) =>
+      current && current.id === project.id
+        ? {
+            ...current,
+            applicationStatus: 'PENDING_REVIEW',
+            metadata: [...current.metadata.filter((value) => value !== '商家审核中'), '商家审核中'],
+            updatedAt: '刚刚',
+          }
+        : current,
     );
     setNotice(
       `已提交「${project.title}」的服务商合作申请，项目现为“已申请待审核”。商家审核通过后才会建立项目关联。`,
@@ -1103,7 +1122,8 @@ export function McnCommercialProjects({
 
   if (selectedPublicProject) {
     return (
-      <PublicProjectDetail
+      <>
+        <PublicProjectDetail
         onBack={() => setSelectedPublicProject(null)}
         onContactMerchant={(msg) => setNotice(msg)}
         onHandleNode={() => {
@@ -1118,24 +1138,21 @@ export function McnCommercialProjects({
           recordCreatorQualityApproved(selectedPublicProject, task.id)
         }
         onSubmitMerchantAcceptance={() => submitMerchantAcceptance(selectedPublicProject)}
-        onSubmitApplication={() => {
-          submitApplication(selectedPublicProject);
-          setSelectedPublicProject((current) =>
-            current
-              ? {
-                  ...current,
-                  applicationStatus: 'PENDING_REVIEW',
-                  metadata: [
-                    ...current.metadata.filter((value) => value !== '商家审核中'),
-                    '商家审核中',
-                  ],
-                  updatedAt: '刚刚',
-                }
-              : current,
-          );
-        }}
+        onSubmitApplication={() => setConfirmingApplicationProject(selectedPublicProject)}
         project={selectedPublicProject}
       />
+      {confirmingApplicationProject ? (
+        <SubmitApplicationConfirmModal
+          onClose={() => setConfirmingApplicationProject(null)}
+          onConfirm={() => {
+            const targetProject = confirmingApplicationProject;
+            setConfirmingApplicationProject(null);
+            submitApplication(targetProject);
+          }}
+          project={confirmingApplicationProject}
+        />
+      ) : null}
+    </>
     );
   }
 
@@ -1247,7 +1264,7 @@ export function McnCommercialProjects({
             key={project.id}
             onNotice={setNotice}
             onOpen={() => openProjectDetails(project)}
-            onSubmitApplication={() => submitApplication(project)}
+            onSubmitApplication={() => setConfirmingApplicationProject(project)}
             project={project}
           />
         ))}
@@ -1256,6 +1273,17 @@ export function McnCommercialProjects({
         <div className="mt-5 rounded-2xl border border-dashed border-slate-300 px-5 py-14 text-center text-sm text-slate-500">
           没有符合当前筛选条件的商业项目。
         </div>
+      ) : null}
+      {confirmingApplicationProject ? (
+        <SubmitApplicationConfirmModal
+          onClose={() => setConfirmingApplicationProject(null)}
+          onConfirm={() => {
+            const targetProject = confirmingApplicationProject;
+            setConfirmingApplicationProject(null);
+            submitApplication(targetProject);
+          }}
+          project={confirmingApplicationProject}
+        />
       ) : null}
     </section>
   );
@@ -1375,7 +1403,7 @@ function ProjectListCard({
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-600">
-          {project.metadata.map((item) => (
+          {(project.metadata ?? []).map((item) => (
             <span key={item}>{item}</span>
           ))}
         </div>
@@ -1532,12 +1560,12 @@ function PublicProjectDetail({
                   <div>
                     <dt className="text-xs font-medium text-slate-500">服务商角色</dt>
                     <dd className="mt-1 text-sm text-slate-900">
-                      {project.metadata.find((item) => item.startsWith('角色：')) ??
+                      {(project.metadata ?? []).find((item) => item.startsWith('角色：')) ??
                         '按商家授权协作'}
                     </dd>
                   </div>
                 )}
-                {project.metadata.map((item, index) => (
+                {(project.metadata ?? []).map((item, index) => (
                   <div key={item}>
                     <dt className="text-xs font-medium text-slate-500">
                       {index === 0 ? '项目说明' : `说明 ${index + 1}`}
@@ -1726,9 +1754,9 @@ function AssociatedProjectDetail({
   project: Project;
 }): ReactElement {
   const execution = projectExecutionFor(project);
-  const budget = project.metadata.find((item) => item.includes('预算')) ?? '预算以商家项目设置为准';
+  const budget = (project.metadata ?? []).find((item) => item.includes('预算')) ?? '预算以商家项目设置为准';
   const role =
-    project.metadata.find((item) => item.startsWith('角色：'))?.replace('角色：', '') ??
+    (project.metadata ?? []).find((item) => item.startsWith('角色：'))?.replace('角色：', '') ??
     '按商家授权协作';
   const hasAttachments = Boolean(project.attachments?.length);
   const [previewAttachment, setPreviewAttachment] = useState<ProjectAttachment | null>(null);
@@ -1956,7 +1984,7 @@ function MerchantOpenProjectDetail({
                     : (application?.label ?? '不适用')}
                 </dd>
               </div>
-              {project.metadata.map((item, index) => (
+              {(project.metadata ?? []).map((item, index) => (
                 <div key={item}>
                   <dt className="text-xs font-medium text-slate-500">
                     {index === 0 ? '项目说明' : `说明 ${index + 1}`}
@@ -2754,6 +2782,54 @@ function CreatorExecutionPanel({
           ) : null}
         </>
       ) : null}
+    </CreatorModal>
+  );
+}
+
+function SubmitApplicationConfirmModal({
+  onClose,
+  onConfirm,
+  project,
+}: {
+  onClose: () => void;
+  onConfirm: () => void;
+  project: Project;
+}): ReactElement {
+  return (
+    <CreatorModal onClose={onClose} title="确认提交合作申请">
+      <div className="space-y-4">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h4 className="font-semibold text-slate-900">{project.title}</h4>
+          <p className="mt-1 text-xs text-slate-500">商家：{project.merchant}</p>
+        </div>
+        <p className="text-sm leading-6 text-slate-600">
+          确定要向商家「<span className="font-medium text-slate-900">{project.merchant}</span>
+          」提交该项目的合作申请吗？
+        </p>
+        <div className="rounded-xl border border-amber-200/70 bg-amber-50 p-3.5 text-xs leading-5 text-amber-800">
+          <p className="font-semibold">提示说明：</p>
+          <ul className="mt-1 list-disc pl-4 space-y-1">
+            <li>提交申请后，项目状态将变更为“已申请待审核”。</li>
+            <li>商家审核通过后方可建立合作关联，并开展后续达人招募与履约。</li>
+          </ul>
+        </div>
+        <div className="mt-6 flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+          <button
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            onClick={onClose}
+            type="button"
+          >
+            取消
+          </button>
+          <button
+            className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-violet-700"
+            onClick={onConfirm}
+            type="button"
+          >
+            确认提交
+          </button>
+        </div>
+      </div>
     </CreatorModal>
   );
 }

@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 import {
   createDemoSession,
   demoSessionMaxAge,
-  DEMO_SESSION_COOKIE,
+  demoSessionRememberMaxAge,
+  getDemoSessionCookieName,
   isDemoPortal,
   verifyDemoCredentials,
 } from '../../../../lib/demo-auth';
@@ -12,6 +13,7 @@ type LoginRequest = {
   email?: unknown;
   password?: unknown;
   portal?: unknown;
+  remember?: unknown;
 };
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -45,6 +47,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  const remember = typeof body.remember === 'boolean' ? body.remember : true;
+  const cookieMaxAge = remember ? demoSessionRememberMaxAge : demoSessionMaxAge;
+
   const response = NextResponse.json({
     account: {
       displayName: account.displayName,
@@ -54,10 +59,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     redirectTo: `/${account.portal}`,
   });
   response.cookies.set({
-    name: DEMO_SESSION_COOKIE,
-    value: createDemoSession(account),
+    name: getDemoSessionCookieName(account.portal),
+    value: createDemoSession(account, remember),
     httpOnly: true,
-    maxAge: demoSessionMaxAge,
+    maxAge: cookieMaxAge,
     path: '/',
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',

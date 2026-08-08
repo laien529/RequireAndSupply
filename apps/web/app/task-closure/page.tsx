@@ -32,8 +32,8 @@ export default function TaskClosurePage() {
       <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold">Demo Quick Task</h2>
-            <p className="mt-1 text-sm text-slate-500">任务状态：已关闭 · 商家组织：Demo Brand</p>
+            <h2 className="font-semibold">山野咖啡新品种草任务</h2>
+            <p className="mt-1 text-sm text-slate-500">任务状态：已关闭 · 商家组织：星河品牌</p>
           </div>
           <div className="rounded-lg bg-slate-100 px-4 py-3 text-right">
             <p className="text-xs text-slate-500">待回退的未承诺托管</p>

@@ -2,10 +2,10 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { PortalDashboard } from '../../components/portal-dashboard';
-import { DEMO_SESSION_COOKIE, readDemoSession } from '../../lib/demo-auth';
+import { getDemoSessionCookieName, readDemoSession } from '../../lib/demo-auth';
 
 export default async function MerchantDashboardPage() {
-  const session = readDemoSession((await cookies()).get(DEMO_SESSION_COOKIE)?.value);
+  const session = readDemoSession((await cookies()).get(getDemoSessionCookieName('merchant'))?.value);
   if (!session || session.portal !== 'merchant') {
     redirect('/merchant/login');
   }

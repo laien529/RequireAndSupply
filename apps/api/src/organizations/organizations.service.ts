@@ -279,6 +279,141 @@ export class OrganizationsService {
       return response;
     });
   }
+
+  public async updateMembership(input: {
+    actor: RequestActor;
+    context: OrganizationContext;
+    traceId: string;
+    idempotencyKey: string;
+    membershipId: string;
+    expectedVersion: number;
+    displayName?: string;
+    roleCodes?: string[];
+  }): Promise<MembershipDto> {
+    const requestHash = hashRequest({
+      membershipId: input.membershipId,
+      expectedVersion: input.expectedVersion,
+      displayName: input.displayName,
+      roleCodes: input.roleCodes,
+    });
+    const scope = `membership.update:${input.membershipId}`;
+    return this.database.transaction(async (transaction) => {
+      const existing = await readIdempotency<MembershipDto>(
+        transaction,
+        scope,
+        input.idempotencyKey,
+        requestHash,
+      );
+      if (existing) {
+        return existing;
+      }
+      const found = await transaction.query<MembershipRow>(
+        `SELECT id, user_id, organization_id, status::text, version
+         FROM memberships WHERE id = $1 FOR UPDATE`,
+        [input.membershipId],
+      );
+      const current = requiredRow(found.rows[0], 'MEMBERSHIP_NOT_FOUND', '组织成员不存在', 404);
+      if (current.organization_id !== input.context.organizationId) {
+        throw new DomainError({
+          code: 'ORGANIZATION_CONTEXT_MISMATCH',
+          title: '无权变更其他组织成员',
+          status: 403,
+        });
+      }
+      assertExpectedVersion(current.version, input.expectedVersion);
+      if (current.status !== 'ACTIVE') {
+        throw new DomainError({
+          code: 'MEMBERSHIP_STATE_CONFLICT',
+          title: '只能更新活跃状态的成员',
+          status: 409,
+        });
+      }
+
+      if (input.displayName && input.displayName.trim()) {
+        await transaction.query(
+          `UPDATE users SET display_name = $1, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [input.displayName.trim(), current.user_id],
+        );
+      }
+
+      if (input.roleCodes && input.roleCodes.length > 0) {
+        const roles = await transaction.query<RoleRow>(
+          'SELECT id, code FROM roles WHERE code = ANY($1::text[])',
+          [input.roleCodes],
+        );
+        if (roles.rows.length !== input.roleCodes.length) {
+          throw validationError('roleCodes 包含不存在的角色');
+        }
+        await transaction.query('DELETE FROM membership_roles WHERE membership_id = $1', [current.id]);
+        for (const role of roles.rows) {
+          await transaction.query(
+            'INSERT INTO membership_roles (membership_id, role_id) VALUES ($1, $2)',
+            [current.id, role.id],
+          );
+        }
+      }
+
+      const updated = await transaction.query<MembershipRow>(
+        `UPDATE memberships SET version = version + 1, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING id, user_id, organization_id, status::text, version`,
+        [current.id],
+      );
+      const row = requiredRow(updated.rows[0], 'MEMBERSHIP_UPDATE_FAILED', '无法更新组织成员信息');
+      const roleCodes = await membershipRoleCodes(transaction, row.id);
+      const response = toMembershipDto(row, roleCodes);
+
+      await writeEventAuditAndIdempotency(transaction, {
+        eventType: 'membership.updated',
+        aggregateType: 'Membership',
+        aggregateId: row.id,
+        aggregateVersion: row.version,
+        actorUserId: input.actor.userId,
+        organizationId: input.context.organizationId,
+        traceId: input.traceId,
+        action: 'membership.update',
+        metadata: {
+          expectedVersion: input.expectedVersion,
+          displayName: input.displayName,
+          roleCodes: input.roleCodes,
+        },
+        scope,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+        response,
+      });
+
+      return response;
+    });
+  }
+
+  public async listMemberships(input: {
+    context: OrganizationContext;
+    organizationId: string;
+  }): Promise<MembershipDto[]> {
+    if (input.organizationId !== input.context.organizationId) {
+      throw new DomainError({
+        code: 'ORGANIZATION_CONTEXT_MISMATCH',
+        title: '无权查看其他组织成员列表',
+        status: 403,
+      });
+    }
+
+    const memberships = await this.database.query<MembershipRow>(
+      `SELECT id, user_id, organization_id, status::text, version
+       FROM memberships
+       WHERE organization_id = $1 AND status = 'ACTIVE'
+       ORDER BY created_at ASC`,
+      [input.organizationId],
+    );
+
+    const results: MembershipDto[] = [];
+    for (const row of memberships.rows) {
+      const roleCodes = await membershipRoleCodes(this.database, row.id);
+      results.push(toMembershipDto(row, roleCodes));
+    }
+    return results;
+  }
 }
 
 async function membershipRoleCodes(executor: SqlExecutor, membershipId: string): Promise<string[]> {
