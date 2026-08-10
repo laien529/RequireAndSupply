@@ -1,10 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
-type Theme = 'light' | 'dark';
-
-const storageKey = 'collab-one-theme';
+import { resolveTheme, themeStorageKey, type Theme } from '../lib/theme';
 
 function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
@@ -61,39 +57,31 @@ function MoonIcon() {
 }
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>('light');
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
-    const savedTheme = window.localStorage.getItem(storageKey);
-    const nextTheme: Theme =
-      savedTheme === 'dark' || savedTheme === 'light'
-        ? savedTheme
-        : window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light';
-    applyTheme(nextTheme);
-    setTheme(nextTheme);
-    setIsReady(true);
-  }, []);
-
   function toggleTheme(): void {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
+    const currentTheme = document.documentElement.dataset.theme;
+    const activeTheme: Theme =
+      currentTheme === 'dark' || currentTheme === 'light'
+        ? currentTheme
+        : resolveTheme(null, window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const nextTheme = activeTheme === 'light' ? 'dark' : 'light';
     applyTheme(nextTheme);
-    window.localStorage.setItem(storageKey, nextTheme);
-    setTheme(nextTheme);
+    try {
+      window.localStorage.setItem(themeStorageKey, nextTheme);
+    } catch {
+      // 浏览器隐私设置可能禁止本地存储；当前页面仍已切换主题。
+    }
   }
 
   return (
     <button
-      aria-label={theme === 'light' ? '切换到深色模式' : '切换到浅色模式'}
+      aria-label="切换主题"
       className="theme-toggle"
-      disabled={!isReady}
       onClick={toggleTheme}
-      title={theme === 'light' ? '切换到深色模式' : '切换到浅色模式'}
+      title="切换主题"
       type="button"
     >
-      {theme === 'light' ? <SunIcon /> : <MoonIcon />}
+      <span className="theme-toggle__sun"><SunIcon /></span>
+      <span className="theme-toggle__moon"><MoonIcon /></span>
     </button>
   );
 }

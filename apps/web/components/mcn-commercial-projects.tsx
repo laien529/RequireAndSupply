@@ -7,7 +7,12 @@ import { platformCreators, statusPresentation, type DemoStatus } from '../lib/de
 type ProjectSource = 'ASSOCIATED' | 'MERCHANT_OPEN';
 type ProjectApplicationStatus = 'AVAILABLE' | 'PENDING_REVIEW' | 'REJECTED';
 type AssociatedProjectProgressFilter =
-  'ALL' | 'EXECUTING' | 'READY_FOR_MERCHANT_ACCEPTANCE' | 'ACCEPTANCE_PENDING' | 'SETTLEMENT';
+  | 'ALL'
+  | 'PENDING_ACTIONS'
+  | 'EXECUTING'
+  | 'READY_FOR_MERCHANT_ACCEPTANCE'
+  | 'ACCEPTANCE_PENDING'
+  | 'SETTLEMENT';
 type ProjectAttachment = {
   id: string;
   name: string;
@@ -90,16 +95,14 @@ type Project = {
 
 const sourcePresentation: Record<
   ProjectSource,
-  { label: string; detail: string; className: string }
+  { label: string; className: string }
 > = {
   ASSOCIATED: {
     label: '已关联',
-    detail: '项目基础信息由商家维护；服务商只处理获授权的协作节点事项。',
     className: 'bg-cyan-50 text-cyan-700',
   },
   MERCHANT_OPEN: {
     label: '商家公开',
-    detail: '商家已发布，服务商尚未关联，可提交合作申请。',
     className: 'bg-violet-50 text-violet-700',
   },
 };
@@ -115,6 +118,7 @@ const associatedProjectProgressPresentation: Record<
   Exclude<AssociatedProjectProgressFilter, 'ALL'>,
   { label: string; className: string }
 > = {
+  PENDING_ACTIONS: { label: '待处理事项', className: 'bg-amber-50 text-amber-800' },
   EXECUTING: { label: '项目执行中', className: 'bg-cyan-50 text-cyan-700' },
   READY_FOR_MERCHANT_ACCEPTANCE: {
     label: '待提交商家验收',
@@ -123,6 +127,11 @@ const associatedProjectProgressPresentation: Record<
   ACCEPTANCE_PENDING: { label: '商家验收中', className: 'bg-orange-50 text-orange-700' },
   SETTLEMENT: { label: '收益结算', className: 'bg-indigo-50 text-indigo-700' },
 };
+const pendingActionProjectStatuses: DemoStatus[] = [
+  'PENDING_CONFIRMATION',
+  'READY_FOR_MERCHANT_ACCEPTANCE',
+  'ACCEPTANCE_PENDING',
+];
 const creatorCandidateSourcePresentation: Record<CreatorCandidate['source'], string> = {
   REGISTERED: '达人广场已注册',
   SELF_MANAGED: '服务商自建',
@@ -912,24 +921,40 @@ export function getMcnCommercialProjectsCount(statusFilters?: DemoStatus[] | nul
   return initialProjects.filter((project) => statusFilters.includes(project.status)).length;
 }
 
+export function normalizeCommercialProjectSearchTerm(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+export function isMcnPendingActionStatusFilter(statusFilters?: DemoStatus[] | null): boolean {
+  return (
+    statusFilters?.length === pendingActionProjectStatuses.length &&
+    statusFilters.every((status) => pendingActionProjectStatuses.includes(status))
+  );
+}
+
 export function McnCommercialProjects({
   initialStatusFilters,
 }: {
   initialStatusFilters: DemoStatus[] | null;
 }): ReactElement {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
-  const [sourceFilter, setSourceFilter] = useState<ProjectSource | 'ALL'>('ALL');
-  const [dashboardStatusFilters, setDashboardStatusFilters] = useState<DemoStatus[] | null>(() => {
-    const supportedFilters =
-      initialStatusFilters?.filter((status) => status !== 'PENDING_FUNDING') ?? [];
-    return supportedFilters.length > 0 ? supportedFilters : null;
-  });
+  const initialDashboardStatusFilters = initialStatusFilters?.filter(
+    (status) => status !== 'PENDING_FUNDING',
+  ) ?? [];
+  const usesPendingActionFilter = isMcnPendingActionStatusFilter(initialDashboardStatusFilters);
+  const [sourceFilter, setSourceFilter] = useState<ProjectSource | 'ALL'>(
+    usesPendingActionFilter ? 'ASSOCIATED' : 'ALL',
+  );
+  const [dashboardStatusFilters, setDashboardStatusFilters] = useState<DemoStatus[] | null>(
+    initialDashboardStatusFilters.length > 0 ? initialDashboardStatusFilters : null,
+  );
   const [associatedProgressFilter, setAssociatedProgressFilter] =
-    useState<AssociatedProjectProgressFilter>('ALL');
+    useState<AssociatedProjectProgressFilter>(usesPendingActionFilter ? 'PENDING_ACTIONS' : 'ALL');
   const [applicationFilter, setApplicationFilter] = useState<ProjectApplicationStatus | 'ALL'>(
     'ALL',
   );
-  const [query, setQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedPublicProject, setSelectedPublicProject] = useState<Project | null>(null);
   const [confirmingApplicationProject, setConfirmingApplicationProject] =
@@ -949,7 +974,7 @@ export function McnCommercialProjects({
           project.source !== 'MERCHANT_OPEN' ||
           applicationFilter === 'ALL' ||
           project.applicationStatus === applicationFilter;
-        const normalized = query.trim().toLocaleLowerCase();
+        const normalized = normalizeCommercialProjectSearchTerm(submittedQuery);
         return (
           sourceMatches &&
           dashboardStatusMatches &&
@@ -965,19 +990,32 @@ export function McnCommercialProjects({
       applicationFilter,
       associatedProgressFilter,
       dashboardStatusFilters,
-      query,
+      submittedQuery,
       sourceFilter,
       visibleProjects,
     ],
   );
 
+  function submitSearch(): void {
+    setSubmittedQuery(searchInput);
+  }
+
   function handleSelectSource(source: ProjectSource | 'ALL'): void {
     setSourceFilter(source);
     setAssociatedProgressFilter('ALL');
     setApplicationFilter('ALL');
-    if (source === 'MERCHANT_OPEN') {
-      setDashboardStatusFilters(null);
-    }
+    setDashboardStatusFilters(null);
+  }
+
+  function selectAssociatedProgressFilter(filter: AssociatedProjectProgressFilter): void {
+    setAssociatedProgressFilter(filter);
+    setDashboardStatusFilters(null);
+  }
+
+  function clearDashboardStatusFilters(): void {
+    setDashboardStatusFilters(null);
+    setSourceFilter('ALL');
+    setAssociatedProgressFilter('ALL');
   }
 
   function submitApplication(project: Project): void {
@@ -1127,9 +1165,7 @@ export function McnCommercialProjects({
         onBack={() => setSelectedPublicProject(null)}
         onContactMerchant={(msg) => setNotice(msg)}
         onHandleNode={() => {
-          setNotice(
-            `已进入「${selectedPublicProject.title}」当前节点事项；项目基础信息仍由商家维护。`,
-          );
+          setNotice(`已进入「${selectedPublicProject.title}」当前节点事项。`);
           setSelectedPublicProject(null);
         }}
         onAddCreators={(candidates) => addCreatorsToProject(selectedPublicProject, candidates)}
@@ -1162,7 +1198,7 @@ export function McnCommercialProjects({
         <p className="text-sm font-semibold text-cyan-700">服务商 / 商业项目</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">商业项目</h1>
         <p className="mt-3 max-w-3xl leading-7 text-slate-600">
-          查看已关联项目和商家公开可接入项目。项目名称、预算、需求与状态由商家端维护；服务商只处理接入、达人供给及履约协作节点。
+          查看已关联项目和商家公开可接入项目。
         </p>
       </div>
       {notice ? (
@@ -1190,7 +1226,7 @@ export function McnCommercialProjects({
           <FilterGroup label="执行进度">
             <button
               className={`rounded-full px-3 py-1.5 text-sm font-semibold ${associatedProgressFilter === 'ALL' ? 'bg-cyan-600 text-white' : 'bg-slate-100 text-slate-600'}`}
-              onClick={() => setAssociatedProgressFilter('ALL')}
+              onClick={() => selectAssociatedProgressFilter('ALL')}
               type="button"
             >
               全部进度
@@ -1204,7 +1240,7 @@ export function McnCommercialProjects({
               <button
                 className={`rounded-full px-3 py-1.5 text-sm font-semibold ${associatedProgressFilter === progress ? 'bg-cyan-600 text-white' : associatedProjectProgressPresentation[progress].className}`}
                 key={progress}
-                onClick={() => setAssociatedProgressFilter(progress)}
+                onClick={() => selectAssociatedProgressFilter(progress)}
                 type="button"
               >
                 {associatedProjectProgressPresentation[progress].label}
@@ -1233,24 +1269,36 @@ export function McnCommercialProjects({
             ))}
           </FilterGroup>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitSearch();
+          }}
+        >
           <input
             aria-label="搜索商业项目"
             className="min-w-56 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-600"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => setSearchInput(event.target.value)}
             placeholder="搜索项目、商家或项目标签"
-            value={query}
+            value={searchInput}
           />
+          <button
+            className="rounded-lg bg-cyan-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+            type="submit"
+          >
+            搜索
+          </button>
           {dashboardStatusFilters ? (
             <button
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700"
-              onClick={() => setDashboardStatusFilters(null)}
+              onClick={clearDashboardStatusFilters}
               type="button"
             >
               清除待处理筛选
             </button>
           ) : null}
-        </div>
+        </form>
       </div>
       {dashboardStatusFilters ? (
         <p className="mt-4 text-sm text-slate-600">
@@ -1368,11 +1416,11 @@ function ProjectListCard({
             <p className="mt-1 text-sm text-slate-500">商家：{project.merchant}</p>
           </div>
         </div>
-        <p className="mt-4 text-sm leading-6 text-slate-600">
-          {isClaimedByOther
-            ? '该项目已由其他服务商关联并进入执行，当前仅可查看公开信息。'
-            : source.detail}
-        </p>
+        {isClaimedByOther ? (
+          <p className="mt-4 text-sm leading-6 text-slate-600">
+            该项目已由其他服务商关联并进入执行，当前仅可查看公开信息。
+          </p>
+        ) : null}
         {project.applicationStatus === 'REJECTED' && project.rejectionReason ? (
           <div className="mt-3 rounded-xl bg-rose-50 p-3.5 text-sm text-rose-900">
             <p className="leading-6">商家不通过原因：{project.rejectionReason}</p>
@@ -1535,7 +1583,6 @@ function PublicProjectDetail({
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{project.title}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">
             商家：{project.merchant}
-            。项目基础信息由商家维护，服务商只能查看信息并处理被授权的节点事项。
           </p>
         </div>
         <div className="mt-7 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -1791,7 +1838,6 @@ function AssociatedProjectDetail({
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{project.title}</h1>
           <p className="mt-2 max-w-3xl leading-7 text-slate-600">
             商家：{project.merchant}
-            。项目基础信息由商家维护，服务商在执行看板中推进达人招募、作业与审核协作。
           </p>
         </header>
         <ProjectRoadmap
@@ -1967,7 +2013,6 @@ function MerchantOpenProjectDetail({
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{project.title}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">
             商家：{project.merchant}
-            。当前页面仅显示本服务商的合作申请状态，不展示其他服务商正在执行的项目进度。
           </p>
         </div>
       </div>
@@ -2065,9 +2110,6 @@ function MerchantOpenProjectDetail({
         </div>
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="font-semibold">合作申请</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            项目基础信息由商家维护，服务商只能提交或查看自身申请。
-          </p>
           {isClaimedByOther ? (
             <p className="mt-5 rounded-xl bg-slate-100 px-3 py-3 text-sm font-semibold text-slate-700">
               项目已由其他服务商关联并进入执行，当前不可申请。
@@ -3031,6 +3073,7 @@ function associatedProjectProgressMatches(
   status: DemoStatus,
   filter: Exclude<AssociatedProjectProgressFilter, 'ALL'>,
 ): boolean {
+  if (filter === 'PENDING_ACTIONS') return pendingActionProjectStatuses.includes(status);
   if (filter === 'EXECUTING')
     return [
       'FUNDED',

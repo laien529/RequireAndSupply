@@ -60,6 +60,9 @@ button, input { font: inherit; }
 .home-nav__actions { display: flex; align-items: center; gap: 12px; }
 
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-solid); color: var(--foreground); cursor: pointer; transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease; }
+.theme-toggle__moon { display: none; }
+html[data-theme='dark'] .theme-toggle__sun { display: none; }
+html[data-theme='dark'] .theme-toggle__moon { display: inline-flex; }
 .theme-toggle:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface-solid)); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); color: var(--accent); transform: scale(1.05); }
 .theme-toggle:focus-visible, .button:focus-visible, .role-link:focus-visible, .text-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 3px; }
 .theme-toggle:disabled { cursor: default; opacity: 0.65; }
@@ -350,4 +353,3 @@ html.dark .text-sky-800,
 html.dark .text-sky-700 {
   color: #bae6fd !important;
 }
-

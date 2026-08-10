@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import Link from 'next/link';
 
 import { LogoutButton } from './logout-button';
 import { McnCommercialProjects, getMcnCommercialProjectsCount } from './mcn-commercial-projects';
@@ -52,7 +53,8 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
   const [isEditingUserAccount, setIsEditingUserAccount] = useState(false);
   const [activePage, setActivePage] = useState('首页');
   const [modules, setModules] = useState(() => cloneModules(portalModules[portal]));
-  const [query, setQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<{ moduleName: string; rowId: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -137,17 +139,18 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
       return [];
     }
 
-    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const normalizedQuery = submittedQuery.trim().toLocaleLowerCase();
     return activeModule.rows.filter((row) => {
       const matchesQuery = !normalizedQuery || `${row.title} ${row.metadata.join(' ')}`.toLocaleLowerCase().includes(normalizedQuery);
       const displayedStatus = activeModule.name === '推广' ? pendingPromotionListStatus(row.status) : row.status;
       return matchesQuery && (!statusFilters || statusFilters.includes(displayedStatus));
     });
-  }, [activeModule, query, statusFilters]);
+  }, [activeModule, statusFilters, submittedQuery]);
 
   function selectPage(page: string): void {
     setActivePage(page);
-    setQuery('');
+    setSearchInput('');
+    setSubmittedQuery('');
     setNotice('');
     setSelectedRecord(null);
     setIsEditing(false);
@@ -169,7 +172,8 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
 
   function openDestination(page: string, rowId?: string, nextStatusFilters?: DemoStatus[], nextMcnCreatorRosterView?: 'pending'): void {
     setActivePage(page);
-    setQuery('');
+    setSearchInput('');
+    setSubmittedQuery('');
     setNotice('');
     setSelectedRecord(rowId ? { moduleName: page, rowId } : null);
     setIsEditing(false);
@@ -429,6 +433,12 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <Link
+              className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+              href="/"
+            >
+              网站首页
+            </Link>
             <button
               className="hidden rounded-xl px-2.5 py-1.5 text-right transition hover:bg-slate-100 sm:block"
               onClick={() => setIsEditingUserAccount(true)}
@@ -474,7 +484,8 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
                 setApplicationCampaignId(null);
                 setCreatorSelectionCampaignId(applicationCampaignId);
                 setSelectedRecord(null);
-                setQuery('');
+                setSearchInput('');
+                setSubmittedQuery('');
                 setNotice('当前处于“选择达人”节点：可从平台全部已注册且生效的达人中选择。');
               }}
               onSelect={(applicationId) => updateCampaignSelection(setSelectedApplicationIdsByCampaign, applicationCampaignId, applicationId, true)}
@@ -601,12 +612,13 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
               notice={notice}
               onAction={executeWorkflowAction}
               onOpenDetail={openDetail}
-              query={query}
               rows={filteredRows}
+              searchInput={searchInput}
               statusFilters={statusFilters}
               clearStatusFilters={() => setStatusFilters(null)}
               selectStatusFilter={(status) => setStatusFilters(status ? [status] : null)}
-              setQuery={setQuery}
+              onSearch={setSubmittedQuery}
+              setSearchInput={setSearchInput}
             />
           ) : null}
         </section>
@@ -989,6 +1001,7 @@ function MerchantCreatorList({
   selectionCampaign: DemoWorkspaceRow | undefined;
 }) {
   const creators = useMemo(() => filterActiveCreators(filters, favoriteCreatorIds), [favoriteCreatorIds, filters]);
+  const [searchInput, setSearchInput] = useState(filters.query);
   const updateFilter = <Key extends keyof CreatorListFilters>(key: Key, value: CreatorListFilters[Key]) => onChangeFilters({ ...filters, [key]: value });
   const selectClass = 'rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm outline-none focus:border-slate-950 focus:ring-2 focus:ring-slate-200';
 
@@ -1010,7 +1023,16 @@ function MerchantCreatorList({
 
       <section aria-label="达人筛选条件" className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <input aria-label="搜索达人" className={`${selectClass} xl:col-span-2`} onChange={(event) => updateFilter('query', event.target.value)} placeholder="搜索达人名称、内容定位" value={filters.query} />
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault();
+              updateFilter('query', searchInput);
+            }}
+          >
+            <input aria-label="搜索达人" className={`${selectClass} xl:col-span-2`} onChange={(event) => setSearchInput(event.target.value)} placeholder="搜索达人名称、内容定位" value={searchInput} />
+            <button className="rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300" type="submit">搜索</button>
+          </form>
           <select aria-label="内容领域筛选" className={selectClass} onChange={(event) => updateFilter('category', event.target.value as CreatorListFilters['category'])} value={filters.category}>
             <option>全部</option><option>生活方式</option><option>穿搭</option><option>美妆</option><option>家居</option>
           </select>
@@ -1109,9 +1131,10 @@ function ModuleList({
   statusFilters,
   clearStatusFilters,
   selectStatusFilter,
-  query,
+  searchInput,
   rows,
-  setQuery,
+  onSearch,
+  setSearchInput,
 }: {
   content: PortalContent;
   currentMemberRowId: string | null;
@@ -1123,9 +1146,10 @@ function ModuleList({
   statusFilters: DemoStatus[] | null;
   clearStatusFilters: () => void;
   selectStatusFilter: (status: DemoStatus | null) => void;
-  query: string;
+  searchInput: string;
   rows: DemoWorkspaceModule['rows'];
-  setQuery: (query: string) => void;
+  onSearch: (query: string) => void;
+  setSearchInput: (query: string) => void;
 }) {
   const availableStatuses = Array.from(new Set(module.rows.map((row) => module.name === '推广' ? pendingPromotionListStatus(row.status) : row.status)));
 
@@ -1139,10 +1163,17 @@ function ModuleList({
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{module.name}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">{module.description}</p>
         </div>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <input aria-label={`搜索${module.name}`} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200 sm:w-60" onChange={(event) => setQuery(event.target.value)} placeholder="搜索名称或信息" value={query} />
+        <form
+          className="flex w-full gap-2 sm:w-auto"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSearch(searchInput);
+          }}
+        >
+          <input aria-label={`搜索${module.name}`} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-200 sm:w-60" onChange={(event) => setSearchInput(event.target.value)} placeholder="搜索名称或信息" value={searchInput} />
+          <button className="shrink-0 rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300" type="submit">搜索</button>
           {statusFilters ? <button className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" onClick={clearStatusFilters} type="button">清除筛选</button> : null}
-        </div>
+        </form>
       </div>
 
       {notice ? <p aria-live="polite" className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">{notice}</p> : null}
@@ -1309,7 +1340,6 @@ function RecordDetail({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}>{status.title}</span>
-            <span className="text-xs text-slate-400">记录编号 {formatDisplayId(row.id)}</span>
           </div>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{row.title}</h1>
           <p className="mt-3 max-w-2xl leading-7 text-slate-600">{status.description} 展示当前需求、商业信息与待处理节点进度。</p>
@@ -2080,22 +2110,6 @@ function RoleTagWithTooltip({ label }: { label: string }) {
       ) : null}
     </div>
   );
-}
-
-function formatDisplayId(id: string): string {
-  if (id.startsWith('mcn-member-')) {
-    return `MEM-2026-${id.replace('mcn-member-', '').padStart(3, '0')}`;
-  }
-  if (id.startsWith('mcn-creator-')) {
-    return `CTR-2026-${id.replace('mcn-creator-', '').padStart(3, '0')}`;
-  }
-  if (id.startsWith('creator-')) {
-    return `CR-${id.toUpperCase()}`;
-  }
-  if (id.startsWith('campaign-')) {
-    return `CMP-2026-${id.slice(-4).toUpperCase()}`;
-  }
-  return id.toUpperCase();
 }
 
 function detailSections(portal: Portal, moduleName: string, row: DemoWorkspaceRow): Array<{ title: string; items: Array<{ label: string; value: string }> }> {
