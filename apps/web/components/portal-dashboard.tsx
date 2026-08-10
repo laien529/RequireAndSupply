@@ -205,7 +205,6 @@ export function PortalDashboard({ account, portal }: { account: DemoAccount; por
       version: 1,
     };
     const nextVersion = current.version + 1;
-    const idempotencyKey = `idem-member-${Date.now()}`;
     const nextSettings: OrgMemberSettings = {
       ...current,
       displayName,
@@ -2132,7 +2131,7 @@ function detailSections(portal: Portal, moduleName: string, row: DemoWorkspaceRo
         items: row.metadata.map((item) => {
           const [lbl, ...valParts] = item.split('：');
           return {
-            label: valParts.length > 0 ? lbl : '详细信息',
+            label: valParts.length > 0 && lbl ? lbl : '详细信息',
             value: valParts.length > 0 ? valParts.join('：') : item,
           };
         }),
@@ -2161,7 +2160,7 @@ function detailSections(portal: Portal, moduleName: string, row: DemoWorkspaceRo
         items: row.metadata.map((item) => {
           const [lbl, ...valParts] = item.split('：');
           return {
-            label: valParts.length > 0 ? lbl : '详细资料',
+            label: valParts.length > 0 && lbl ? lbl : '详细资料',
             value: valParts.length > 0 ? valParts.join('：') : item,
           };
         }),
