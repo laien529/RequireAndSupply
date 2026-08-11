@@ -20,6 +20,9 @@ COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm build
+RUN pnpm build \
+  && mkdir -p apps/web/.next/standalone/apps/web/.next \
+  && cp -a apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static \
+  && cp -a apps/web/public apps/web/.next/standalone/apps/web/public
 
 ENV NODE_ENV=production
