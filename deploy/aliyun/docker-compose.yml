@@ -1,0 +1,143 @@
+name: creator-collab-prod
+
+x-app-environment: &app-environment
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: ${DATABASE_URL}
+  REDIS_URL: ${REDIS_URL}
+  OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT}
+  OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET}
+  OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY}
+  OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY}
+  JWT_SECRET: ${JWT_SECRET}
+  SIMULATED_PAYMENT_WEBHOOK_SECRET: ${SIMULATED_PAYMENT_WEBHOOK_SECRET}
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 192m
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 96m
+    networks: [internal]
+
+  minio:
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    mem_limit: 160m
+    networks: [internal]
+
+  minio-init:
+    image: minio/mc
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET}
+    depends_on:
+      - minio
+    entrypoint: >-
+      /bin/sh -c "until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 1; done;
+      mc mb --ignore-existing local/$$OBJECT_STORAGE_BUCKET"
+    networks: [internal]
+
+  migrate:
+    image: ${APP_IMAGE}
+    restart: "no"
+    working_dir: /app
+    command: ["pnpm", "db:deploy"]
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  api:
+    image: ${APP_IMAGE}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "apps/api/dist/main.js"]
+    environment:
+      <<: *app-environment
+      API_PORT: "3001"
+      NODE_OPTIONS: "--max-old-space-size=192"
+    ports:
+      - "127.0.0.1:${API_PORT}:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    networks: [internal]
+
+  worker:
+    image: ${APP_IMAGE}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "apps/worker/dist/main.js"]
+    environment:
+      <<: *app-environment
+      NODE_OPTIONS: "--max-old-space-size=128"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    networks: [internal]
+
+  web:
+    image: ${APP_IMAGE}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "apps/web/.next/standalone/apps/web/server.js"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NODE_OPTIONS: "--max-old-space-size=128"
+    ports:
+      - "${WEB_PORT}:3000"
+    mem_limit: 192m
+    networks: [internal]
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  minio_data:

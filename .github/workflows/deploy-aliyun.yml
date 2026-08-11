@@ -1,0 +1,67 @@
+name: Deploy to Alibaba Cloud
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      aliyun_host:
+        description: ECS public IP or hostname
+        required: true
+        default: 8.162.11.60
+        type: string
+      aliyun_user:
+        description: SSH deployment user
+        required: true
+        default: root
+        type: string
+      ssh_port:
+        description: SSH port
+        required: true
+        default: "22"
+        type: string
+      image_tag:
+        description: Optional image tag (defaults to the commit SHA)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aliyun-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ALIYUN_HOST: ${{ inputs.aliyun_host || '8.162.11.60' }}
+      ALIYUN_USER: ${{ inputs.aliyun_user || 'root' }}
+      ALIYUN_SSH_PORT: ${{ inputs.ssh_port || '22' }}
+      ALIYUN_IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+      ALIYUN_STREAM_DEPENDENCY_IMAGES: "true"
+
+    steps:
+      - name: Check out deployment source
+        uses: actions/checkout@v4
+
+      - name: Configure SSH deployment key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ALIYUN_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ALIYUN_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" >"$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" >"$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and deploy without local Docker Desktop
+        run: bash scripts/deploy-aliyun.sh

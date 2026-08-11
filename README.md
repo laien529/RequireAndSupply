@@ -52,6 +52,100 @@ pnpm dev
 
 API 存活检查：`GET http://localhost:3001/health/live`；就绪检查会验证 PostgreSQL 与 Redis：`GET http://localhost:3001/health/ready`。
 
+### 一键部署启动
+
+本地首次或重新部署可运行：
+
+```bash
+pnpm deploy:local
+```
+
+该命令会安装锁定依赖、启动 Docker 依赖、部署迁移、构建并后台启动 Web、API、Worker。默认不会重置或额外写入测试数据；需要补充幂等 Demo 数据时运行：
+
+```bash
+SEED_DEMO=1 pnpm deploy:local
+```
+
+服务日志和 PID 会写到 `.runtime/`，停止服务使用 `pnpm stop:local`。
+
+## 一键部署到阿里云 Ubuntu
+
+项目提供了面向 Linux 服务器的一键发布命令。它会通过 SSH 识别服务器 CPU 架构后在本机完成对应镜像构建，再传送镜像与部署配置，避免在 2 GiB 阿里云实例上执行 Node/Next 构建导致内存不足。
+
+```bash
+ALIYUN_USER=<SSH 用户名> pnpm deploy:aliyun
+```
+
+也可在已打开的 iTerm2 终端中直接运行根目录脚本；未设置 `ALIYUN_USER` 时会询问登录用户名，并正常显示 SSH 密码或密钥认证提示：
+
+```bash
+./deploy-aliyun.sh
+```
+
+默认目标为 `8.162.11.60:22`，也可覆盖：
+
+```bash
+ALIYUN_HOST=8.162.11.60 ALIYUN_USER=ubuntu ALIYUN_SSH_PORT=22 ALIYUN_REMOTE_DIR=/opt/creator-collab pnpm deploy:aliyun
+```
+
+首次部署会在服务器的 `/opt/creator-collab/.aliyun.env` 自动生成数据库、MinIO、JWT 等随机密钥，并自动从 `18080-18179` 和 `18180-18279` 中各挑选一个未监听端口作为 Web 与 API 端口。之后会复用已选端口和已有密钥；PostgreSQL、Redis、MinIO 不映射到宿主机，API 仅绑定 `127.0.0.1`，避免与已有服务端口冲突及不必要的公网暴露。
+
+部署前请确保 SSH 用户可免 sudo 执行 `docker` 和 `docker compose`；并只在阿里云安全组中放行脚本最终输出的 Web 端口。部署完成会显示公网访问 URL。服务日志可在服务器上查看：
+
+```bash
+cd /opt/creator-collab
+docker compose --env-file .aliyun.env -f deploy/aliyun/docker-compose.yml logs --tail=200
+```
+
+### 无本机 Docker：GitHub Actions 一键部署
+
+如果本机 Docker Desktop 无法使用，可由 GitHub Actions 部署。每次推送到 `main` 都会自动触发；也可在 GitHub 的 **Actions → Deploy to Alibaba Cloud → Run workflow** 手动执行。GitHub Runner 构建 Linux 应用镜像，并将应用、PostgreSQL、Redis 和 MinIO 镜像一起通过 SSH 加载至 ECS；因此本机和 ECS 都无需在部署过程中访问 Docker Hub。
+
+首次配置需要为 GitHub Actions 创建一把最小权限的专用 SSH 密钥，并把公钥加入 ECS 部署用户的 `~/.ssh/authorized_keys`。不要复用个人 SSH 私钥，也不要把私钥提交进仓库。
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/creator-collab-github-actions -C creator-collab-github-actions
+ssh-copy-id -i ~/.ssh/creator-collab-github-actions.pub root@8.162.11.60
+```
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 新增两个 Repository secrets：
+
+- `ALIYUN_SSH_PRIVATE_KEY`：`~/.ssh/creator-collab-github-actions` 的完整私钥内容。
+- `ALIYUN_SSH_KNOWN_HOSTS`：执行 `ssh-keyscan -H -p 22 8.162.11.60` 的输出；如 SSH 端口或主机变更，请相应更新该值。
+
+自动部署的目标为 `root@8.162.11.60:22`。手动运行时可在工作流表单覆盖 ECS 主机、SSH 用户和端口。该工作流不会使用 ACR，也不会要求本机安装或运行 Docker。相同分支的部署会串行执行，避免新旧镜像同时修改生产环境。若阿里云安全组只允许固定源 IP，请允许 GitHub-hosted runner 的出站地址访问 SSH，或改用自托管 runner。
+
+### 使用 ACR 增量发布
+
+不设置 ACR 变量时，脚本会将完整压缩镜像通过 SSH 传至服务器。若发布频繁，建议创建私有 ACR 镜像仓库：控制台中创建个人版或企业版实例、命名空间和私有仓库后，在“访问凭证”中获取登录名并设置密码。新个人版实例的仓库域名通常形如 `crpi-xxxx.cn-<地域>.personal.cr.aliyuncs.com`；请以控制台显示的登录命令为准。
+
+首次在本机和服务器各登录一次 ACR：
+
+```bash
+docker login --username=<ACR 登录名> <ACR_REGISTRY>
+ssh <SSH 用户>@8.162.11.60
+docker login --username=<ACR 登录名> <ACR_REGISTRY>
+```
+
+之后通过以下命令部署。脚本会推送并拉取 Docker 的变更层，而不是再通过 SSH 传输完整应用镜像：
+
+```bash
+ACR_REGISTRY=<ACR_REGISTRY> ACR_NAMESPACE=<命名空间> ACR_REPOSITORY=creator-collab-app ./deploy-aliyun.sh
+```
+
+ACR 官方操作说明见[个人版推送与拉取镜像](https://help.aliyun.com/zh/acr/user-guide/use-a-container-registry-personal-edition-instance-to-push-and-pull-images/)和[企业版 Docker 基本操作](https://help.aliyun.com/zh/acr/getting-started/basic-operations-on-docker)。
+
+### 减少 SSH 密码输入
+
+脚本已启用 SSH 连接复用：同一次部署只会在首次连接时认证一次，后续 SSH、`rsync`、镜像拉取会复用该连接 10 分钟。长期使用建议配置 SSH 密钥，之后无需输入服务器密码：
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_creator_collab
+ssh-copy-id -i ~/.ssh/id_ed25519_creator_collab.pub <SSH 用户>@8.162.11.60
+```
+
+若服务器未安装 `ssh-copy-id`，可用阿里云控制台将公钥添加到实例的 `~/.ssh/authorized_keys`。
+
 在提交前运行：
 
 ```bash
