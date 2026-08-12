@@ -94,6 +94,24 @@ ensure_port() {
   upsert_env_value "$key" "$value"
 }
 
+assert_public_ports_available() {
+  local port
+  local listener_pid
+  local listener_command
+  for port in 80 443; do
+    listener_pid="$(ss -ltnpH "sport = :${port}" 2>/dev/null | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+    if [[ -z "$listener_pid" ]]; then
+      continue
+    fi
+    listener_command="$(ps -p "$listener_pid" -o command= 2>/dev/null || true)"
+    if [[ "$listener_command" == *docker-proxy* ]] && docker ps --format '{{.Names}}' | grep -qx 'creator-collab-prod-caddy-1'; then
+      continue
+    fi
+    echo "Public port $port is already in use by another service. Free it before enabling HTTPS." >&2
+    exit 1
+  done
+}
+
 require_command docker
 require_command ss
 require_command curl
@@ -106,6 +124,11 @@ fi
 if [[ ! -f "$compose_file" ]]; then
   echo "Deployment compose file not found: $compose_file" >&2
   exit 1
+fi
+
+if [[ ! "$public_host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]; then
+  echo "PUBLIC_HOST must be a valid DNS hostname." >&2
+  exit 2
 fi
 
 mkdir -p "$deploy_root"
@@ -126,6 +149,7 @@ ensure_env_value MINIO_ROOT_USER creator-collab-minio
 ensure_env_value MINIO_ROOT_PASSWORD "$(random_hex)"
 ensure_env_value JWT_SECRET "$(random_hex)"
 ensure_env_value SIMULATED_PAYMENT_WEBHOOK_SECRET "$(random_hex)"
+upsert_env_value PUBLIC_HOST "$public_host"
 
 postgres_user="$(get_env_value POSTGRES_USER)"
 postgres_password="$(get_env_value POSTGRES_PASSWORD)"
@@ -142,21 +166,30 @@ if ! docker image inspect "$app_image" >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! docker image inspect caddy:2.10-alpine >/dev/null 2>&1; then
+  echo "Caddy image is not loaded on this server." >&2
+  exit 1
+fi
+
+assert_public_ports_available
+
 echo "Starting private dependencies..."
 "${compose[@]}" up -d postgres redis minio
 
 echo "Applying database migrations..."
 "${compose[@]}" run --rm migrate
 
-echo "Starting application services..."
-"${compose[@]}" up -d minio-init api worker web
+echo "Starting application services and HTTPS proxy..."
+"${compose[@]}" up -d minio-init api worker web caddy
 
 web_port="$(get_env_value WEB_PORT)"
 api_port="$(get_env_value API_PORT)"
-for _ in {1..30}; do
-  if curl --silent --fail "http://127.0.0.1:${web_port}/" >/dev/null && curl --silent --fail "http://127.0.0.1:${api_port}/health/ready" >/dev/null; then
+for _ in {1..60}; do
+  if curl --silent --fail "http://127.0.0.1:${web_port}/" >/dev/null \
+    && curl --silent --fail "http://127.0.0.1:${api_port}/health/ready" >/dev/null \
+    && curl --silent --fail --resolve "${public_host}:443:127.0.0.1" "https://${public_host}/" >/dev/null; then
     echo "Deployment ready."
-    echo "Web: http://${public_host}:${web_port}"
+    echo "Web: https://${public_host}"
     echo "API (server-local only): http://127.0.0.1:${api_port}/health/ready"
     "${compose[@]}" ps
     exit 0

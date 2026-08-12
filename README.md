@@ -88,9 +88,11 @@ ALIYUN_USER=<SSH 用户名> pnpm deploy:aliyun
 ALIYUN_HOST=8.162.11.60 ALIYUN_USER=ubuntu ALIYUN_SSH_PORT=22 ALIYUN_REMOTE_DIR=/opt/creator-collab pnpm deploy:aliyun
 ```
 
+默认会使用 `8.162.11.60.sslip.io` 作为临时 HTTPS 地址，由 Caddy 自动申请和续期证书；这使测试账号可使用安全 Cookie 登录，无需立即购买域名。部署前须在阿里云安全组开放 TCP `80`、`443`，并确保服务器这两个端口未被其他服务占用。成功后访问 `https://8.162.11.60.sslip.io`，不要再使用旧的 HTTP 高位端口。正式运行时可设置 `PUBLIC_HOST=<你的域名>` 后重新部署。
+
 首次部署会在服务器的 `/opt/creator-collab/.aliyun.env` 自动生成数据库、MinIO、JWT 等随机密钥，并自动从 `18080-18179` 和 `18180-18279` 中各挑选一个未监听端口作为 Web 与 API 端口。之后会复用已选端口和已有密钥；PostgreSQL、Redis、MinIO 不映射到宿主机，API 仅绑定 `127.0.0.1`，避免与已有服务端口冲突及不必要的公网暴露。
 
-部署前请确保 SSH 用户可免 sudo 执行 `docker` 和 `docker compose`；并只在阿里云安全组中放行脚本最终输出的 Web 端口。部署完成会显示公网访问 URL。服务日志可在服务器上查看：
+部署前请确保 SSH 用户可免 sudo 执行 `docker` 和 `docker compose`；并在阿里云安全组中放行 TCP `80`、`443`。部署完成会显示公网 HTTPS URL。服务日志可在服务器上查看：
 
 ```bash
 cd /opt/creator-collab

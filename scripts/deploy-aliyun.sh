@@ -4,6 +4,7 @@ set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 aliyun_host="${ALIYUN_HOST:-8.162.11.60}"
+public_host="${PUBLIC_HOST:-${aliyun_host}.sslip.io}"
 aliyun_user="${ALIYUN_USER:-}"
 aliyun_ssh_port="${ALIYUN_SSH_PORT:-22}"
 remote_root="${ALIYUN_REMOTE_DIR:-/opt/creator-collab}"
@@ -105,6 +106,7 @@ rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rwx,Fgo=rx \
   "$project_root/scripts/aliyun-remote-deploy.sh" "$remote_target:$remote_root/scripts/aliyun-remote-deploy.sh"
 
 dependency_images=(
+  caddy:2.10-alpine
   postgres:17
   redis:7-alpine
   minio/minio
@@ -142,6 +144,6 @@ else
   docker save "${images_to_stream[@]}" | gzip | ssh "${ssh_options[@]}" "$remote_target" 'gzip -d | docker load'
 fi
 
-remote_command="DEPLOY_ROOT=$(shell_quote "$remote_root") APP_IMAGE=$(shell_quote "$app_image") PUBLIC_HOST=$(shell_quote "$aliyun_host") bash $(shell_quote "$remote_root/scripts/aliyun-remote-deploy.sh")"
+remote_command="DEPLOY_ROOT=$(shell_quote "$remote_root") APP_IMAGE=$(shell_quote "$app_image") PUBLIC_HOST=$(shell_quote "$public_host") bash $(shell_quote "$remote_root/scripts/aliyun-remote-deploy.sh")"
 echo "Starting the remote deployment..."
 ssh "${ssh_options[@]}" "$remote_target" "$remote_command"
