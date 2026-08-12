@@ -134,23 +134,6 @@ services:
     mem_limit: 192m
     networks: [internal]
 
-  caddy:
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    environment:
-      PUBLIC_HOST: ${PUBLIC_HOST}
-    depends_on:
-      - web
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    mem_limit: 96m
-    networks: [internal]
-
 networks:
   internal:
     driver: bridge
@@ -158,5 +141,3 @@ networks:
 volumes:
   postgres_data:
   minio_data:
-  caddy_data:
-  caddy_config:

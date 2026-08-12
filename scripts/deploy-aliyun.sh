@@ -106,7 +106,6 @@ rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rwx,Fgo=rx \
   "$project_root/scripts/aliyun-remote-deploy.sh" "$remote_target:$remote_root/scripts/aliyun-remote-deploy.sh"
 
 dependency_images=(
-  caddy:2.10-alpine
   postgres:17
   redis:7-alpine
   minio/minio

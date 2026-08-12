@@ -88,7 +88,34 @@ ALIYUN_USER=<SSH 用户名> pnpm deploy:aliyun
 ALIYUN_HOST=8.162.11.60 ALIYUN_USER=ubuntu ALIYUN_SSH_PORT=22 ALIYUN_REMOTE_DIR=/opt/creator-collab pnpm deploy:aliyun
 ```
 
-默认会使用 `8.162.11.60.sslip.io` 作为临时 HTTPS 地址，由 Caddy 自动申请和续期证书；这使测试账号可使用安全 Cookie 登录，无需立即购买域名。部署前须在阿里云安全组开放 TCP `80`、`443`，并确保服务器这两个端口未被其他服务占用。成功后访问 `https://8.162.11.60.sslip.io`，不要再使用旧的 HTTP 高位端口。正式运行时可设置 `PUBLIC_HOST=<你的域名>` 后重新部署。
+默认会使用 `8.162.11.60.sslip.io` 作为临时 HTTPS 地址，以便测试账号可使用安全 Cookie 登录，无需立即购买域名。此服务器已有 Nginx 占用 TCP `80`，因此应复用 Nginx 配置 HTTPS 反向代理，而不是让应用容器绑定 `80`、`443`。先在阿里云安全组开放 TCP `80`、`443`，然后以 root 执行以下一次性配置（将邮箱替换为你的真实邮箱）：
+
+```bash
+apt-get update
+apt-get install -y certbot python3-certbot-nginx
+
+cat >/etc/nginx/sites-available/creator-collab-sslip <<'EOF'
+server {
+    listen 80;
+    server_name 8.162.11.60.sslip.io;
+
+    location / {
+        proxy_pass http://127.0.0.1:18080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+EOF
+
+ln -s /etc/nginx/sites-available/creator-collab-sslip /etc/nginx/sites-enabled/creator-collab-sslip
+nginx -t && systemctl reload nginx
+certbot --nginx --redirect --non-interactive --agree-tos -m <你的邮箱> -d 8.162.11.60.sslip.io
+```
+
+成功后访问 `https://8.162.11.60.sslip.io`，不要再使用旧的 HTTP 高位端口。正式运行时可设置 `PUBLIC_HOST=<你的域名>`，将 Nginx 配置中的临时主机名替换为该域名后重新部署。
 
 首次部署会在服务器的 `/opt/creator-collab/.aliyun.env` 自动生成数据库、MinIO、JWT 等随机密钥，并自动从 `18080-18179` 和 `18180-18279` 中各挑选一个未监听端口作为 Web 与 API 端口。之后会复用已选端口和已有密钥；PostgreSQL、Redis、MinIO 不映射到宿主机，API 仅绑定 `127.0.0.1`，避免与已有服务端口冲突及不必要的公网暴露。
 
