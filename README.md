@@ -117,18 +117,9 @@ certbot --nginx --redirect --non-interactive --agree-tos -m <你的邮箱> -d 8.
 
 成功后访问 `https://8.162.11.60.sslip.io`，不要再使用旧的 HTTP 高位端口。正式运行时可设置 `PUBLIC_HOST=<你的域名>`，将 Nginx 配置中的临时主机名替换为该域名后重新部署。
 
-如果临时域名的证书验证被公网链路拦截，可用 Cloudflare Quick Tunnel 做测试 HTTPS。部署脚本会将隧道管理工具安装到服务器；它把 `cloudflared` 作为 systemd 服务守护，因此普通应用重新部署不会改变 URL。只有服务器重启或隧道进程重启时链接才会变；用一条命令即可取得当前链接：
+如果临时域名的证书验证被公网链路拦截，可用 Cloudflare Quick Tunnel 做测试 HTTPS。部署脚本会自动下载 `cloudflared`（仅首次）、创建 systemd 隧道服务（仅首次）并确保它运行。已存在的二进制和服务配置均不会被覆盖；普通应用重新部署也不会改变 URL。只有服务器重启或隧道进程重启时链接才会变；用一条命令即可取得当前链接：
 
 ```bash
-# 首次安装 cloudflared（仅需一次）
-curl -L --fail -o /usr/local/bin/cloudflared \
-  https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-chmod 755 /usr/local/bin/cloudflared
-
-# 先结束之前用 nohup 启动的临时隧道（如存在），再将其交给 systemd 管理
-pkill -f 'cloudflared tunnel --url http://127.0.0.1:18080' || true
-creator-collab-tunnel install
-
 # 日常维护
 creator-collab-tunnel url       # 输出当前可访问的 https://*.trycloudflare.com 地址
 creator-collab-tunnel status    # 服务状态和当前地址

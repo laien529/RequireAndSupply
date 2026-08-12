@@ -73,9 +73,10 @@ install_service() {
     exit 1
   fi
 
-  if systemctl is-active --quiet "$service_name"; then
-    echo "The tunnel service is already running. Its current URL is:"
-    print_url
+  if systemctl list-unit-files "$service_name" --no-legend 2>/dev/null | grep -q "^${service_name}"; then
+    echo "The tunnel service is already installed; starting it without changing its configuration."
+    systemctl start "$service_name"
+    echo "Retrieve its HTTPS URL with: creator-collab-tunnel url"
     return
   fi
 

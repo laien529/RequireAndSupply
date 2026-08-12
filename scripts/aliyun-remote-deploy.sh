@@ -94,6 +94,36 @@ ensure_port() {
   upsert_env_value "$key" "$value"
 }
 
+install_cloudflared_if_missing() {
+  local architecture download_name temporary_file
+
+  if [[ -x /usr/local/bin/cloudflared ]]; then
+    echo "cloudflared is already installed; leaving the existing binary unchanged."
+    return
+  fi
+
+  case "$(uname -m)" in
+    x86_64) download_name="cloudflared-linux-amd64" ;;
+    aarch64 | arm64) download_name="cloudflared-linux-arm64" ;;
+    *)
+      architecture="$(uname -m)"
+      echo "Cannot install cloudflared automatically on unsupported CPU architecture: $architecture" >&2
+      exit 1
+      ;;
+  esac
+
+  temporary_file="$(mktemp)"
+  echo "Installing cloudflared for the first time..."
+  if ! curl --fail --location --retry 3 --output "$temporary_file" \
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/${download_name}"; then
+    rm -f "$temporary_file"
+    echo "Unable to download cloudflared. Install it manually, then rerun the deployment." >&2
+    exit 1
+  fi
+  install -m 0755 "$temporary_file" /usr/local/bin/cloudflared
+  rm -f "$temporary_file"
+}
+
 require_command docker
 require_command ss
 require_command curl
@@ -129,6 +159,7 @@ touch "$env_file"
 chmod 600 "$env_file"
 install -m 0755 "$deploy_root/scripts/creator-collab-tunnel.sh" /usr/local/sbin/creator-collab-tunnel
 install -m 0755 "$deploy_root/scripts/creator-collab-service.sh" /usr/local/sbin/creator-collab-service
+install_cloudflared_if_missing
 
 ensure_env_value LOG_LEVEL info
 ensure_env_value POSTGRES_USER creator_collab
@@ -174,6 +205,9 @@ echo "Applying database migrations..."
 
 echo "Starting application services..."
 "${compose[@]}" up -d minio-init api worker web
+
+echo "Ensuring temporary HTTPS tunnel is running..."
+creator-collab-tunnel install
 
 web_port="$(get_env_value WEB_PORT)"
 api_port="$(get_env_value API_PORT)"
