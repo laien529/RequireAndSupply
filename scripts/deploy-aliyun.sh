@@ -103,7 +103,9 @@ rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
   "$project_root/deploy/aliyun/" "$remote_target:$remote_root/deploy/aliyun/"
 rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rwx,Fgo=rx \
   -e "$rsync_ssh_command" \
-  "$project_root/scripts/aliyun-remote-deploy.sh" "$remote_target:$remote_root/scripts/aliyun-remote-deploy.sh"
+  "$project_root/scripts/aliyun-remote-deploy.sh" \
+  "$project_root/scripts/creator-collab-tunnel.sh" \
+  "$remote_target:$remote_root/scripts/"
 
 dependency_images=(
   postgres:17

@@ -117,6 +117,26 @@ certbot --nginx --redirect --non-interactive --agree-tos -m <你的邮箱> -d 8.
 
 成功后访问 `https://8.162.11.60.sslip.io`，不要再使用旧的 HTTP 高位端口。正式运行时可设置 `PUBLIC_HOST=<你的域名>`，将 Nginx 配置中的临时主机名替换为该域名后重新部署。
 
+如果临时域名的证书验证被公网链路拦截，可用 Cloudflare Quick Tunnel 做测试 HTTPS。部署脚本会将隧道管理工具安装到服务器；它把 `cloudflared` 作为 systemd 服务守护，因此普通应用重新部署不会改变 URL。只有服务器重启或隧道进程重启时链接才会变；用一条命令即可取得当前链接：
+
+```bash
+# 首次安装 cloudflared（仅需一次）
+curl -L --fail -o /usr/local/bin/cloudflared \
+  https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+chmod 755 /usr/local/bin/cloudflared
+
+# 先结束之前用 nohup 启动的临时隧道（如存在），再将其交给 systemd 管理
+pkill -f 'cloudflared tunnel --url http://127.0.0.1:18080' || true
+creator-collab-tunnel install
+
+# 日常维护
+creator-collab-tunnel url       # 输出当前可访问的 https://*.trycloudflare.com 地址
+creator-collab-tunnel status    # 服务状态和当前地址
+creator-collab-tunnel logs      # 实时查看日志；需要 Ctrl+C 退出
+```
+
+Quick Tunnel 没有固定 URL，且不提供生产可用性保证；它只适合域名上线前的验收和演示。部署完成时，GitHub Actions 日志也会显示当前链接（已启用隧道服务时）。
+
 首次部署会在服务器的 `/opt/creator-collab/.aliyun.env` 自动生成数据库、MinIO、JWT 等随机密钥，并自动从 `18080-18179` 和 `18180-18279` 中各挑选一个未监听端口作为 Web 与 API 端口。之后会复用已选端口和已有密钥；PostgreSQL、Redis、MinIO 不映射到宿主机，API 仅绑定 `127.0.0.1`，避免与已有服务端口冲突及不必要的公网暴露。
 
 部署前请确保 SSH 用户可免 sudo 执行 `docker` 和 `docker compose`；并在阿里云安全组中放行 TCP `80`、`443`。部署完成会显示公网 HTTPS URL。服务日志可在服务器上查看：

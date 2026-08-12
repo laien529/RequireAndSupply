@@ -108,6 +108,11 @@ if [[ ! -f "$compose_file" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$deploy_root/scripts/creator-collab-tunnel.sh" ]]; then
+  echo "Tunnel helper script not found: $deploy_root/scripts/creator-collab-tunnel.sh" >&2
+  exit 1
+fi
+
 if [[ ! "$public_host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]; then
   echo "PUBLIC_HOST must be a valid DNS hostname." >&2
   exit 2
@@ -117,6 +122,7 @@ mkdir -p "$deploy_root"
 umask 077
 touch "$env_file"
 chmod 600 "$env_file"
+install -m 0755 "$deploy_root/scripts/creator-collab-tunnel.sh" /usr/local/sbin/creator-collab-tunnel
 
 ensure_env_value LOG_LEVEL info
 ensure_env_value POSTGRES_USER creator_collab
@@ -163,7 +169,13 @@ for _ in {1..30}; do
   if curl --silent --fail "http://127.0.0.1:${web_port}/" >/dev/null \
     && curl --silent --fail "http://127.0.0.1:${api_port}/health/ready" >/dev/null; then
     echo "Deployment ready."
-    echo "Web: https://${public_host}"
+    if systemctl is-active --quiet creator-collab-tunnel.service 2>/dev/null; then
+      echo "Temporary HTTPS tunnel:"
+      creator-collab-tunnel url || true
+    else
+      echo "Temporary HTTPS tunnel is not managed yet. Once installed, run: creator-collab-tunnel url"
+    fi
+    echo "Configured public host: https://${public_host}"
     echo "API (server-local only): http://127.0.0.1:${api_port}/health/ready"
     "${compose[@]}" ps
     exit 0
