@@ -104,6 +104,7 @@ rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
 rsync -az --chmod=Du=rwx,Dgo=rx,Fu=rwx,Fgo=rx \
   -e "$rsync_ssh_command" \
   "$project_root/scripts/aliyun-remote-deploy.sh" \
+  "$project_root/scripts/creator-collab-service.sh" \
   "$project_root/scripts/creator-collab-tunnel.sh" \
   "$remote_target:$remote_root/scripts/"
 

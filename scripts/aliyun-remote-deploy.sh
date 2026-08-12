@@ -113,6 +113,11 @@ if [[ ! -f "$deploy_root/scripts/creator-collab-tunnel.sh" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$deploy_root/scripts/creator-collab-service.sh" ]]; then
+  echo "Service helper script not found: $deploy_root/scripts/creator-collab-service.sh" >&2
+  exit 1
+fi
+
 if [[ ! "$public_host" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]; then
   echo "PUBLIC_HOST must be a valid DNS hostname." >&2
   exit 2
@@ -123,6 +128,7 @@ umask 077
 touch "$env_file"
 chmod 600 "$env_file"
 install -m 0755 "$deploy_root/scripts/creator-collab-tunnel.sh" /usr/local/sbin/creator-collab-tunnel
+install -m 0755 "$deploy_root/scripts/creator-collab-service.sh" /usr/local/sbin/creator-collab-service
 
 ensure_env_value LOG_LEVEL info
 ensure_env_value POSTGRES_USER creator_collab
@@ -153,6 +159,12 @@ if ! docker image inspect "$app_image" >/dev/null 2>&1; then
   echo "Application image $app_image is not loaded on this server." >&2
   exit 1
 fi
+
+echo "Stopping previous application instances..."
+# Keep stateful dependencies online so the migration always has its PostgreSQL,
+# Redis, and MinIO endpoints. Stopping the application processes first prevents
+# the old image from processing jobs or writing while the new schema is applied.
+"${compose[@]}" stop --timeout 30 api worker web || true
 
 echo "Starting private dependencies..."
 "${compose[@]}" up -d postgres redis minio

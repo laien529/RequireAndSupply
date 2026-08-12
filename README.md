@@ -137,6 +137,21 @@ creator-collab-tunnel logs      # 实时查看日志；需要 Ctrl+C 退出
 
 Quick Tunnel 没有固定 URL，且不提供生产可用性保证；它只适合域名上线前的验收和演示。部署完成时，GitHub Actions 日志也会显示当前链接（已启用隧道服务时）。
 
+### 服务器日常启停
+
+部署脚本还会安装 `creator-collab-service`，不需要再手写长串 Docker Compose 命令。以下命令在 ECS 上以 root 身份执行；`stop` 仅停止容器和隧道，**不会删除** PostgreSQL 或 MinIO 数据。只有明确执行 `down` 才会移除容器与网络，命名数据卷仍会保留。
+
+```bash
+creator-collab-service start          # 启动应用与临时 HTTPS 隧道
+creator-collab-service stop           # 安全停止，保留容器和数据
+creator-collab-service restart        # 重启；临时 URL 可能变化
+creator-collab-service down           # 移除容器与网络，保留数据卷
+creator-collab-service status         # 查看状态和当前 URL
+creator-collab-service logs           # 查看全部实时日志
+creator-collab-service logs api       # 只查看 API 日志
+creator-collab-service url            # 只输出当前 HTTPS 地址
+```
+
 首次部署会在服务器的 `/opt/creator-collab/.aliyun.env` 自动生成数据库、MinIO、JWT 等随机密钥，并自动从 `18080-18179` 和 `18180-18279` 中各挑选一个未监听端口作为 Web 与 API 端口。之后会复用已选端口和已有密钥；PostgreSQL、Redis、MinIO 不映射到宿主机，API 仅绑定 `127.0.0.1`，避免与已有服务端口冲突及不必要的公网暴露。
 
 部署前请确保 SSH 用户可免 sudo 执行 `docker` 和 `docker compose`；并在阿里云安全组中放行 TCP `80`、`443`。部署完成会显示公网 HTTPS URL。服务日志可在服务器上查看：
@@ -145,6 +160,8 @@ Quick Tunnel 没有固定 URL，且不提供生产可用性保证；它只适合
 cd /opt/creator-collab
 docker compose --env-file .aliyun.env -f deploy/aliyun/docker-compose.yml logs --tail=200
 ```
+
+每次 GitHub Actions 部署在执行数据库迁移前，都会先停止上一版的 `api`、`worker` 和 `web` 容器，再启动 PostgreSQL、Redis、MinIO 并迁移、拉起新实例。数据库、缓存和对象存储不会被停止或删除，因此既避免旧代码和新迁移并发执行，也不会影响持久化数据。
 
 ### 无本机 Docker：GitHub Actions 一键部署
 
