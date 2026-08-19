@@ -156,7 +156,14 @@ docker compose --env-file .aliyun.env -f deploy/aliyun/docker-compose.yml logs -
 
 ### 无本机 Docker：GitHub Actions 一键部署
 
-如果本机 Docker Desktop 无法使用，可由 GitHub Actions 部署。每次推送到 `main` 都会自动触发；也可在 GitHub 的 **Actions → Deploy to Alibaba Cloud → Run workflow** 手动执行。GitHub Runner 构建 Linux 应用镜像，并将应用、PostgreSQL、Redis 和 MinIO 镜像一起通过 SSH 加载至 ECS；因此本机和 ECS 都无需在部署过程中访问 Docker Hub。
+如果本机 Docker Desktop 无法使用，可由 GitHub Actions 部署。当前配置已暂停推送自动部署，只有在 GitHub 的 **Actions → Deploy to Alibaba Cloud → Run workflow** 手动执行时才会发布。GitHub Runner 构建 Linux 应用镜像，并将应用、PostgreSQL、Redis 和 MinIO 镜像一起通过 SSH 加载至 ECS；因此本机和 ECS 都无需在部署过程中访问 Docker Hub。
+
+恢复推送自动部署时，在 `.github/workflows/deploy-aliyun.yml` 的 `on:` 下取消注释以下配置并提交即可；不需要修改 ECS、SSH 密钥或任何部署脚本：
+
+```yaml
+push:
+  branches: [main]
+```
 
 首次配置需要为 GitHub Actions 创建一把最小权限的专用 SSH 密钥，并把公钥加入 ECS 部署用户的 `~/.ssh/authorized_keys`。不要复用个人 SSH 私钥，也不要把私钥提交进仓库。
 
